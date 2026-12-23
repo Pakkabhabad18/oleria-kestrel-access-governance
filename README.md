@@ -82,7 +82,13 @@ React 18, TypeScript (strict), Vite 5, Tailwind CSS v4, Radix UI primitives styl
 
 See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) and [docs/TESTING.md](docs/TESTING.md).
 
-## Submission documents
+## Documents
+
+- [SECURITY_REVIEW.md](docs/SECURITY_REVIEW.md): adversarial review and what production enforcement needs
+- [ARCHITECTURE.md](docs/ARCHITECTURE.md): how the prototype is built, plus the proposed production architecture
+- [TESTING.md](docs/TESTING.md): what is tested and at which level
+- [OLERIA_PRODUCT_FIT.md](docs/OLERIA_PRODUCT_FIT.md): how Kestrel relates to Oleria's documented capabilities
+- [INTERVIEW_QA.md](docs/INTERVIEW_QA.md): questions and defensible answers
 
 The final brief, the original mock-data workbook, product strategy, decision log, data dictionary, numerical audit and the archived adversarial review are in [docs/submission/](docs/submission/).
 
@@ -114,11 +120,13 @@ Import the repository at vercel.com/new. `vercel.json` sets framework Vite, buil
 - Integrations (issuing, revocation, Slack, email, HR leaver signal, incident tool, tool inventories) are simulated.
 - Working hours have no public-holiday calendar. The simulated clock starts Mon 4 Jan 2027, one week after an assumed launch on 28 Dec 2026.
 - The registry starts from the 35-key mock sample (Table A), not the 600 keys the assignment describes. Targets marked "Illustrative" are proposals, not data.
-- Tested in Chrome (desktop 1440 px, tablet 820 px, small laptop 1024 px).
+- The brief's path for a request that matches no bundle (it goes to the tool admin, never auto-denied) is not built: the form offers catalog bundles only.
+- The Slack card is drawn inside the web app and calls the same decision actions; there is no Slack workspace or app.
+- Tested in Chrome (desktop 1440 px, tablet 820 px, small laptop 1024 px). No automated accessibility check yet.
 
 ## Testing evidence
 
-Last local run on the release commit: typecheck clean, **48 unit tests** and **39 browser tests** passed. The browser suite also runs against the live URL (`npm run test:e2e:live`). [docs/TESTING.md](docs/TESTING.md) separates what is unit-tested, browser-tested, manually checked and not tested. [docs/SECURITY_REVIEW.md](docs/SECURITY_REVIEW.md) covers the adversarial review: every control here runs in the browser and is **not** production security.
+Last local run on the release commit: typecheck clean, **49 unit tests** and **41 browser tests** passed. The browser suite also runs against the live URL (`npm run test:e2e:live`). [docs/TESTING.md](docs/TESTING.md) separates what is unit-tested, browser-tested, manually checked and not tested. [docs/SECURITY_REVIEW.md](docs/SECURITY_REVIEW.md) covers the adversarial review: every control here runs in the browser and is **not** production security.
 
 ## Roadmap (beyond the prototype)
 

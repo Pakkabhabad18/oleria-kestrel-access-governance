@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { advance, as, sim } from './helpers';
 
-test.beforeEach(async ({ page }) => { await page.goto('/'); });
+test.beforeEach(async ({ page }) => { await page.goto('/overview'); });
 
 test('approve with less access while the grant stays High: 30-day limit and security step kept', async ({ page }) => {
   await as(page, 'fatima');

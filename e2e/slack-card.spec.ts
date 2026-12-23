@@ -30,17 +30,17 @@ test('simulated Slack card uses the same decision engine: rules hold, the decisi
 });
 
 test('two-minute tour: each step opens a real flow, and Skip is remembered', async ({ page }) => {
-  await page.goto('/');
+  await page.goto('/overview');
   await expect(page.getByTestId('start-here')).toBeVisible();
   await page.getByTestId('tour-5').click();
   await expect(page).toHaveURL(/\/keys\/K-026$/);
   await expect(page.getByTestId('key-state')).toHaveText('Dormant: owner asked');
   await expect(page.getByTestId('dormant-still-needed')).toBeVisible();
-  await page.goto('/');
+  await page.goto('/overview');
   await page.getByTestId('tour-2').click();
   await expect(page).toHaveURL(/\/requests\/new/);
   await expect(page.getByTestId('scenario-guide')).toBeVisible();
-  await page.goto('/');
+  await page.goto('/overview');
   await page.getByTestId('tour-hide').click();
   await page.reload();
   await expect(page.getByTestId('start-here')).toHaveCount(0);

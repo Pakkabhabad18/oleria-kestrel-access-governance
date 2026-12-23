@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { advance, as, loadScenario } from './helpers';
 
-test.beforeEach(async ({ page }) => { await page.goto('/'); });
+test.beforeEach(async ({ page }) => { await page.goto('/overview'); });
 
 test('dormant key: owner is asked "Still needed?" and confirms with a justification', async ({ page }) => {
   await as(page, 'neha');

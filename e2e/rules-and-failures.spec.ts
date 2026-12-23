@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { advance, as, noSuccessToast, sim } from './helpers';
 
-test.beforeEach(async ({ page }) => { await page.goto('/'); });
+test.beforeEach(async ({ page }) => { await page.goto('/overview'); });
 
 test('self-approval is blocked for a tool admin requesting in their own tool', async ({ page }) => {
   await as(page, 'neha');

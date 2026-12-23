@@ -1,6 +1,6 @@
 import { Activity, AlertOctagon, BookOpen, Check, ChevronDown, ClipboardList, Clock3, FileClock, FlaskConical, Inbox, KeyRound, LayoutDashboard, Menu, PlusCircle, RotateCcw, ScrollText, ShieldCheck, X } from 'lucide-react';
 import * as React from 'react';
-import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
+import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { SCENARIOS } from '@/domain/scenarios';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/primitives';
@@ -56,7 +56,7 @@ function DemoBanner() {
           </div>
         )}
       </div>
-      <button className="inline-flex items-center gap-1 rounded px-2 py-1 font-medium text-white hover:bg-white/10" data-testid="reset-demo" onClick={() => { resetDemo(); setScenario(null); nav('/'); toast('success', 'Demo data reset', 'Back to the seeded state: 35 keys from the workbook, launch day plus one week.'); }}><RotateCcw className="size-3.5" />Reset demo data</button>
+      <button className="inline-flex items-center gap-1 rounded px-2 py-1 font-medium text-white hover:bg-white/10" data-testid="reset-demo" onClick={() => { resetDemo(); setScenario(null); nav('/overview'); toast('success', 'Demo data reset', 'Back to the seeded state: 35 keys from the workbook, launch day plus one week.'); }}><RotateCcw className="size-3.5" />Reset demo data</button>
     </div>
   );
 }
@@ -100,7 +100,7 @@ function ScenarioGuide() {
 }
 
 const NAV: { to: string; label: string; icon: React.ElementType; badge?: 'approvals' | 'incidents' }[] = [
-  { to: '/', label: 'Overview', icon: LayoutDashboard },
+  { to: '/overview', label: 'Overview', icon: LayoutDashboard },
   { to: '/keys', label: 'API key inventory', icon: KeyRound },
   { to: '/requests/new', label: 'Request access', icon: PlusCircle },
   { to: '/requests', label: 'Requests', icon: ClipboardList },
@@ -116,13 +116,13 @@ function Sidebar({ onNavigate }: { onNavigate?: () => void }) {
   const openInc = e.s.incidents.filter(i => i.status === 'open').length;
   return (
     <nav className="flex h-full flex-col" aria-label="Main">
-      <div className="flex items-center gap-2.5 px-4 pb-4 pt-4">
+      <Link to="/" className="flex items-center gap-2.5 px-4 pb-4 pt-4" data-testid="home-link">
         <div className="flex size-8 items-center justify-center rounded-md bg-brand"><svg viewBox="0 0 32 32" className="size-5" aria-hidden><path d="M9 21l7-11 7 11h-4.2L16 16.6 13.2 21z" fill="#5eead4" /></svg></div>
         <div className="leading-tight"><div className="text-[14px] font-semibold">Kestrel</div><div className="text-[11.5px] text-muted">Access Governance</div></div>
-      </div>
+      </Link>
       <div className="space-y-0.5 px-2">
         {NAV.map(n => (
-          <NavLink key={n.to} to={n.to} end={n.to === '/' || n.to === '/requests'} onClick={onNavigate}
+          <NavLink key={n.to} to={n.to} end={n.to === '/overview' || n.to === '/requests'} onClick={onNavigate}
             className={({ isActive }) => cn('flex items-center gap-2.5 rounded-md px-2.5 py-2 text-[13px] font-medium text-ink-2 hover:bg-canvas', isActive && 'bg-accent-soft text-accent')}>
             <n.icon className="size-4 shrink-0" /><span className="flex-1">{n.label}</span>
             {n.badge === 'approvals' && pending > 0 && <Badge tone="teal" aria-label={`${pending} waiting`} data-testid="approvals-badge">{pending}</Badge>}

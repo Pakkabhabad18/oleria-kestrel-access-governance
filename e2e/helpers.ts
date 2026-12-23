@@ -13,7 +13,7 @@ export async function advance(page: Page, minutes: 15 | 240 | 1440 | 10080) {
   await sim(page, async () => { await page.getByTestId(`adv-${minutes}`).click(); });
 }
 export async function loadScenario(page: Page, id: string) {
-  await page.goto('/');
+  await page.goto('/overview');
   await page.getByTestId('load-scenario').click();
   await page.getByTestId(`load-${id}`).click();
 }

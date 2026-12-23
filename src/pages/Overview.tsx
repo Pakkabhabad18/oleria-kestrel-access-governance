@@ -33,7 +33,7 @@ function StartHere() {
   const steps: [string, string, () => void][] = [
     ['Paved road', 'Fatima gets a low-risk key instantly, but only with an owner, a backup and an end date.', () => load('fatima')],
     ['High risk, narrowed', 'Nikhil asks for org-wide GitHub admin with no end date. See why it is High, then take least privilege.', () => load('nikhil')],
-    ['Decide in Slack', 'Marcus approves a request from the simulated Slack card (switch "Web | Slack").', () => go('marcus', '/requests/REQ-2401')],
+    ['Decide in Slack', 'Marcus approves a request from the simulated Slack card (the "Slack (simulated)" tab).', () => go('marcus', '/requests/REQ-2401')],
     ['Ownership kept', 'Lisa finds K-013 already does her job and takes it over: no duplicate key.', () => load('lisa')],
     ['Dormant, owner first', 'Neha is asked whether K-026 is still needed; no answer in 14 days goes to the tool admin.', () => go('neha', '/keys/K-026')],
     ['Turned off, verified', 'Kabir releases K-008; revocation needs a dependency check and only counts once verified.', () => go('kabir', '/keys/K-008')],

@@ -18,7 +18,7 @@ Not another approval portal: an **ownership-first** process where getting a key 
 
 ## Two-minute tour
 
-Open the [live demo](https://oleria-kestrel-access-governance.vercel.app). The Overview starts with the same seven steps under **Start here**; each one is one click. Steps that load a scenario reset the demo first.
+Open the [live demo](https://oleria-kestrel-access-governance.vercel.app). The front page shows the problem in three numbers, then the four Table B requests (one click each, Sana included) and three decider moments. The [Overview](https://oleria-kestrel-access-governance.vercel.app/overview) in the full workspace has the same walk as seven steps under **Start here**. Steps that load a scenario reset the demo first.
 
 | # | What to see | Where |
 | --- | --- | --- |
@@ -128,7 +128,7 @@ Import the repository at vercel.com/new. `vercel.json` sets framework Vite, buil
 
 ## Testing evidence
 
-Last local run on the release commit: typecheck clean, **49 unit tests** and **41 browser tests** passed. The browser suite also runs against the live URL (`npm run test:e2e:live`). [docs/TESTING.md](docs/TESTING.md) separates what is unit-tested, browser-tested, manually checked and not tested. [docs/SECURITY_REVIEW.md](docs/SECURITY_REVIEW.md) covers the adversarial review: every control here runs in the browser and is **not** production security.
+Last local run on the release commit: typecheck clean, **49 unit tests** and **42 browser tests** passed. The browser suite also runs against the live URL (`npm run test:e2e:live`). [docs/TESTING.md](docs/TESTING.md) separates what is unit-tested, browser-tested, manually checked and not tested. [docs/SECURITY_REVIEW.md](docs/SECURITY_REVIEW.md) covers the adversarial review: every control here runs in the browser and is **not** production security.
 
 ## Roadmap (beyond the prototype)
 

@@ -9,13 +9,15 @@ import KeyDetail from '@/pages/KeyDetail';
 import NewRequest from '@/pages/NewRequest';
 import NotFound from '@/pages/NotFound';
 import Overview from '@/pages/Overview';
+import Landing from '@/pages/Landing';
 import RequestDetail from '@/pages/RequestDetail';
 import Requests from '@/pages/Requests';
 import Scenarios from '@/pages/Scenarios';
 
 const router = createBrowserRouter([
-  { path: '/', element: <Shell />, children: [
-    { index: true, element: <Overview /> },
+  { path: '/', element: <Landing /> },
+  { element: <Shell />, children: [
+    { path: 'overview', element: <Overview /> },
     { path: 'keys', element: <Inventory /> }, { path: 'keys/:id', element: <KeyDetail /> },
     { path: 'requests', element: <Requests /> }, { path: 'requests/new', element: <NewRequest /> }, { path: 'requests/:id', element: <RequestDetail /> },
     { path: 'approvals', element: <Approvals /> },

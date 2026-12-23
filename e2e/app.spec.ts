@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test';
 import { as } from './helpers';
 
 const ROUTES: [string, string][] = [
-  ['/', 'Overview'], ['/keys', 'API key inventory'], ['/keys/K-003', 'K-003'], ['/requests/new', 'Request access'], ['/requests', 'Requests'],
+  ['/', 'Every key at Kestrel'], ['/overview', 'Overview'], ['/keys', 'API key inventory'], ['/keys/K-003', 'K-003'], ['/requests/new', 'Request access'], ['/requests', 'Requests'],
   ['/requests/REQ-2401', 'REQ-2401'], ['/approvals', 'Approval inbox'], ['/incidents', 'Incident center'], ['/governance', 'Governance and policy'],
   ['/audit', 'Audit history'], ['/scenarios', 'Demo scenarios'],
 ];
@@ -23,7 +23,7 @@ test('every route loads directly and survives a refresh, with no console errors'
 });
 
 test('state persists across a refresh and Reset restores the seed', async ({ page }) => {
-  await page.goto('/');
+  await page.goto('/overview');
   await as(page, 'fatima');
   await page.reload();
   await expect(page.getByTestId('persona')).toHaveValue('fatima');
@@ -32,7 +32,7 @@ test('state persists across a refresh and Reset restores the seed', async ({ pag
 });
 
 test('sidebar navigation reaches all nine screens', async ({ page }) => {
-  await page.goto('/');
+  await page.goto('/overview');
   for (const name of ['API key inventory', 'Request access', 'Requests', 'Approval inbox', 'Incident center', 'Governance and policy', 'Audit history', 'Overview']) {
     await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: new RegExp(`^${name}(\\s|$)`) }).click(); // the inbox link may carry a count
     await expect(page.getByRole('heading', { level: 1 })).toContainText(name === 'Request access' ? 'Request access' : name);
@@ -78,7 +78,7 @@ test('the secret value is never rendered', async ({ page }) => {
 for (const vp of [{ name: 'tablet', width: 820, height: 1180 }, { name: 'small laptop', width: 1024, height: 768 }]) {
   test(`responsive layout: ${vp.name}`, async ({ page }) => {
     await page.setViewportSize({ width: vp.width, height: vp.height });
-    for (const path of ['/', '/keys', '/requests/new?tool=GitHub', '/governance', '/requests/REQ-2401']) {
+    for (const path of ['/', '/overview', '/keys', '/requests/new?tool=GitHub', '/governance', '/requests/REQ-2401']) {
       await page.goto(path);
       const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
       expect(overflow, `${path} overflows horizontally by ${overflow}px`).toBeLessThanOrEqual(1);

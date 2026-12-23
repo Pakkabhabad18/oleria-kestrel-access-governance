@@ -44,7 +44,7 @@ This is a hypothesis about fit, not a claim about Oleria's roadmap.
 - Risk scoring models.
 - Any automatic disabling.
 
-## Differences worth discussing in an interview
+## Differences worth discussing
 
 - Oleria's docs allow permanent access where an item is configured for it. Kestrel refuses to issue any key without an end date. That fits credentials that outlive people, but it costs renewal work.
 - Oleria passes ownership to the manager when an owner leaves. Kestrel passes it to the named backup first and to the manager only when there is no backup.

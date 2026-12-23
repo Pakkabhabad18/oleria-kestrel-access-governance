@@ -18,16 +18,19 @@ Not another approval portal: an **ownership-first** process where getting a key 
 
 ## Two-minute tour
 
-Open the [live demo](https://oleria-kestrel-access-governance.vercel.app). Each step is one click from the **Load scenario** menu in the top banner or a direct link; a guide at the top of the page ticks itself off.
+Open the [live demo](https://oleria-kestrel-access-governance.vercel.app). The Overview starts with the same seven steps under **Start here**; each one is one click. Steps that load a scenario reset the demo first.
 
 | # | What to see | Where |
 | --- | --- | --- |
-| 1 | **Paved road:** Fatima gets a read-only Salesforce key instantly, but only after naming a backup | Load scenario → Fatima |
-| 2 | **High risk, then narrowed:** Nikhil asks for GitHub org admin with no end date; the risk preview explains why it is High and recommends least privilege | Load scenario → Nikhil |
-| 3 | **Duplicate, not a new key:** Lisa's request finds K-013, which already does the job, and she takes it over | Load scenario → Lisa |
-| 4 | **Emergency:** Sana gets 24-hour access during an incident; break-glass after 15 minutes | Load scenario → Sana |
-| 5 | **Dormant key, owner first:** K-026's owner is asked "Still needed?" | [/keys/K-026](https://oleria-kestrel-access-governance.vercel.app/keys/K-026), switch persona to Neha |
-| 6 | **Accountability:** every decision, failure and retry is in the audit trail | [/audit](https://oleria-kestrel-access-governance.vercel.app/audit) |
+| 1 | **Paved road:** Fatima gets a low-risk key instantly, but only with an owner, a backup and an end date | Start here → 1, or Load scenario → Fatima |
+| 2 | **High risk, narrowed:** Nikhil asks for org-wide GitHub admin with no end date; see why it is High, then grant least privilege | Start here → 2, or Load scenario → Nikhil |
+| 3 | **Decide in Slack:** Marcus approves a request on the simulated Slack card (the "Slack (simulated)" tab) | Start here → 3, or [/requests/REQ-2401](https://oleria-kestrel-access-governance.vercel.app/requests/REQ-2401) as Marcus |
+| 4 | **Ownership kept:** Lisa finds K-013 already does her job and takes it over: no duplicate key | Start here → 4, or Load scenario → Lisa |
+| 5 | **Dormant, owner first:** Neha is asked whether K-026 is still needed; no answer in 14 days goes to the tool admin | Start here → 5, or [/keys/K-026](https://oleria-kestrel-access-governance.vercel.app/keys/K-026) as Neha |
+| 6 | **Turned off, verified:** Kabir releases K-008; revocation needs a dependency check and only counts once verified | Start here → 6, or [/keys/K-008](https://oleria-kestrel-access-governance.vercel.app/keys/K-008) as Kabir |
+| 7 | **Accountability:** every decision, failure and retry is recorded in the audit trail | Start here → 7, or [/audit](https://oleria-kestrel-access-governance.vercel.app/audit) |
+
+**Emergency (the fourth Table B request, not in the seven steps):** Load scenario → **Sana**. The on-call lead approves 24-hour access in one tap; with no answer after 15 minutes, Sana can use restricted break-glass; the key is always independently reviewed.
 
 **Reset demo data** in the banner restores the seed at any time. The **Simulation** button advances the clock and injects failures (network, notifications, approval service, tool outages, failed revocation).
 
@@ -45,7 +48,7 @@ The product idea is a **paved road plus a monthly sweep**: make the sanctioned p
 | Key details and lifecycle | Active, Renewal pending, Renewal overdue, Dormant: owner asked, Dormant: admin review, Expired (not revoked), Revocation in progress, Revoked and verified; renewal, backup, ownership transfer, owner "Still needed?" answer with attestation, admin keep-or-revoke decision, two-step revocation |
 | Incident center | Report a compromised key with severity and reference, containment decision with rationale and acknowledged dependencies, send and verify revocation, downstream impact, independent post-incident review |
 | Governance and policy | Central risk rules and guardrails (read-only), bundles and catalog labels, expiry and emergency policy, monthly reconciliation, separate legacy and bypass queues, routing evidence |
-| Audit history | Append-only event log with search, filters and CSV export |
+| Audit history | Event log with search, filters and CSV export. The app has no way to edit or delete an entry, but it lives in browser storage, so it is not tamper-proof |
 
 Plus **Demo scenarios**, a **persona switcher** (stands in for sign-in) and a **Simulation panel** (advance the clock; inject network, notification, Slack, approval-service, integration, stale-inventory and revocation failures; mark someone as having left).
 
@@ -88,9 +91,8 @@ See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) and [docs/TESTING.md](docs/TEST
 - [ARCHITECTURE.md](docs/ARCHITECTURE.md): how the prototype is built, plus the proposed production architecture
 - [TESTING.md](docs/TESTING.md): what is tested and at which level
 - [OLERIA_PRODUCT_FIT.md](docs/OLERIA_PRODUCT_FIT.md): how Kestrel relates to Oleria's documented capabilities
-- [INTERVIEW_QA.md](docs/INTERVIEW_QA.md): questions and defensible answers
 
-The final brief, the original mock-data workbook, product strategy, decision log, data dictionary, numerical audit and the archived adversarial review are in [docs/submission/](docs/submission/).
+The final brief, the original mock-data workbook, product strategy, decision log, data dictionary, numerical audit and the archived market research are in [docs/submission/](docs/submission/).
 
 ## Run locally
 

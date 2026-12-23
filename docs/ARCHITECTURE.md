@@ -5,7 +5,7 @@ src/
   domain/          framework-free business logic (no React)
     types.ts       plain JSON-serialisable types
     policy.ts      central rules: classification, end dates, routing, validation, duplicates (pure, frozen)
-    engine.ts      state machines for requests and keys, simulated integrations, append-only audit
+    engine.ts      state machines for requests and keys, simulated integrations, audit log
     seed.ts        people, tools, bundles, incidents, demo adjustments
     tableA.ts      the 35-key mock inventory from the workbook
     scenarios.ts   the four guided journeys and hard cases
@@ -28,7 +28,7 @@ e2e/               Playwright tests
 
 **Idempotent submission.** Every request form carries a client ID. Re-submitting the same ID (after a lost confirmation or a double click) returns the existing request and logs `duplicate_submission_ignored`.
 
-**Append-only audit.** Each audit entry is `Object.freeze`d when written and the log is only ever appended to. System actions are attributed to "Kestrel Access (automatic)", never to a person.
+**Audit log.** Each audit entry is `Object.freeze`d when written and the app only ever appends to the log. It is stored in the browser, so anyone can edit it through developer tools: it is not tamper-proof (see SECURITY_REVIEW.md). System actions are attributed to "Kestrel Access (automatic)", never to a person.
 
 **Original vs granted.** A request stores `original` + `originalRisk` and `grant` + `risk` separately. Narrowing changes only the grant, re-classifies it, and adds or drops the security step accordingly.
 

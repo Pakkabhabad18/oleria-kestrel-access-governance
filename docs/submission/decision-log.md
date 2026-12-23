@@ -1,6 +1,6 @@
 # Decision log (FINAL)
 
-All product decisions, in order. Decisions 1–14 were made while planning (original wording in [`archive/plan-and-decision-log-original.md`](archive/plan-and-decision-log-original.md)); 15–31 were made while writing the brief and building and reviewing the prototype. Where a later decision replaces an earlier one, it says so.
+All product decisions, in order. Decisions 1–14 were made while planning; 15–31 were made while writing the brief and building and reviewing the prototype. Where a later decision replaces an earlier one, it says so.
 
 | # | Decision | Reason | Alternative rejected | Trade-off | Date |
 | --- | --- | --- | --- | --- | --- |

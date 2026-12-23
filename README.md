@@ -87,6 +87,7 @@ See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) and [docs/TESTING.md](docs/TEST
 
 ## Documents
 
+- [PRODUCT_JOURNEY.md](docs/PRODUCT_JOURNEY.md) ([PDF](docs/submission/kestrel-product-journey.pdf)): what I found, the options, every decision and why, and what changed after review
 - [SECURITY_REVIEW.md](docs/SECURITY_REVIEW.md): adversarial review and what production enforcement needs
 - [ARCHITECTURE.md](docs/ARCHITECTURE.md): how the prototype is built, plus the proposed production architecture
 - [TESTING.md](docs/TESTING.md): what is tested and at which level

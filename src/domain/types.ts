@@ -68,7 +68,7 @@ export interface ApiKey {
   ownershipUnresolved: boolean; provisionalOwnerId: string | null; compromised: boolean; incidentId?: string;
   issuedFromRequest: string | null; bundleId?: string; revocation?: Revocation; revokedAt?: string;
   extensionRequest?: { by: string; reason: string; at: string; status: 'pending' | 'approved' | 'declined'; approverId: string | null };
-  graceNoted?: boolean; graceEscalated?: boolean; dormantSince?: string; dormant?: DormantCase;
+  graceNoted?: boolean; graceEscalated?: boolean; reminderSent?: boolean; dormantSince?: string; dormant?: DormantCase;
 }
 
 /** One dormant-key case: owner asked "Still needed?", then (if needed) the tool admin decides. */

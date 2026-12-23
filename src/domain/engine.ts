@@ -54,7 +54,7 @@ function moveKey(k: ApiKey, to: KeyState) {
 }
 const clone = <T,>(o: T): T => JSON.parse(JSON.stringify(o));
 const nameToId = (name: string | null) => (name ? D.PEOPLE.find(p => p.name === name)?.id ?? null : null);
-const SYSTEM_EVENTS = new Set(['auto_approved', 'issued', 'key_registered', 'routed', 'escalated', 'expired', 'renewal_overdue', 'break_glass_available',
+const SYSTEM_EVENTS = new Set(['renewal_reminder', 'auto_approved', 'issued', 'key_registered', 'routed', 'escalated', 'expired', 'renewal_overdue', 'break_glass_available',
   'grace', 'issuance_failed', 'notification_failed', 'review_required', 'replacement_planned', 'ownership_unresolved', 'backup_left', 'baseline', 'dormant_flagged',
   'dormant_owner_asked', 'dormant_routed_no_owner', 'dormant_owner_no_response', 'renewal_grace_expired']);
 
@@ -787,6 +787,11 @@ export function createEngine(initial?: State) {
       }
       if (!k.emergency && k.endDate) {
         const end = new Date(k.endDate + 'T23:59:59+05:30').getTime();
+        if (k.state === 'active' && !k.reminderSent && s.now <= end && end - s.now <= P.POLICY.renewalReminderDays * 864e5) {
+          k.reminderSent = true;
+          audit('renewal_reminder', k.id, `${k.id} ends ${k.endDate}: renewal reminder sent to the owner and backup (${P.POLICY.renewalReminderDays}-day notice). Nothing is extended automatically.`);
+          notify([k.ownerId, k.backupId], `${k.id} ends ${k.endDate}: renew it or let it end`, k.id);
+        }
         if (k.state === 'active' && s.now > end) {
           if (k.dependsOn || k.criticality === 'Critical') { moveKey(k, 'renewal_overdue'); audit('renewal_overdue', k.id, `${k.id} passed its end date with no renewal. It is critical, so it is NOT switched off: "renewal overdue". Grace: ${P.POLICY.renewalGraceDays} days of reminders, then the decision is escalated.`); notify([k.ownerId, ...toolAdmins(k.tool)], `${k.id} passed its end date: renew or plan revocation`, k.id); }
           else { moveKey(k, 'expired'); audit('expired', k.id, `${k.id} passed its end date with no renewal: EXPIRED. It may still authenticate until revocation is verified.`); notify([k.ownerId, ...toolAdmins(k.tool)], `${k.id} expired: revoke and verify`, k.id); }

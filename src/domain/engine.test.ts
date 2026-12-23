@@ -329,6 +329,13 @@ describe('working-hour escalation (Mon–Fri 09:00–17:00 IST)', () => {
 });
 
 describe('renewal grace', () => {
+  it('sends one renewal reminder 14 days before the end date, and extends nothing', () => {
+    e.advance(1);
+    expect(types('K-031').filter(t => t === 'renewal_reminder')).toHaveLength(1);
+    e.advance(60);
+    expect(types('K-031').filter(t => t === 'renewal_reminder')).toHaveLength(1);
+    expect(e.key('K-031')!.endDate).toBe('2027-01-05');
+  });
   it('a critical key with no renewal request stays on after its end date and is escalated after the grace', () => {
     e.advance(2 * 1440);
     expect(e.key('K-031')!.state).toBe('renewal_overdue');

@@ -45,7 +45,7 @@ function StartHere() {
       <CardBody>
         <ol className="grid gap-2 md:grid-cols-2 xl:grid-cols-4">
           {steps.map(([t, d, f], i) => (
-            <li key={t}><button className="h-full w-full rounded-md border border-line p-2.5 text-left hover:border-accent hover:bg-accent-soft/40" onClick={f} data-testid={`tour-${i + 1}`}>
+            <li key={t}><button className="flex h-full w-full flex-col justify-start rounded-md border border-line p-2.5 text-left hover:border-accent hover:bg-accent-soft/40" onClick={f} data-testid={`tour-${i + 1}`}>
               <div className="text-[13px] font-semibold"><span className="mr-1.5 text-accent">{i + 1}</span>{t}</div><div className="mt-0.5 text-[12.5px] text-muted">{d}</div>
             </button></li>
           ))}

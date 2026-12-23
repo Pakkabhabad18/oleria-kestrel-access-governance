@@ -219,6 +219,11 @@ export function createEngine(initial?: State) {
       Object.assign(step, { status: 'declined', decidedBy: s.actorId, decidedAt: nowIso(), comment });
       moveReq(r, 'rejected');
       audit('rejected', r.id, `${name(s.actorId)} (${role}) rejected the request: "${comment}".`);
+      const rk = r.type === 'renewal' ? key(r.keyId) : undefined;
+      if (rk && rk.state === 'renewal_pending') {
+        moveKey(rk, 'active');
+        audit('renewal_rejected', rk.id, `Renewal of ${rk.id} rejected. Not extended: it keeps its end date (${rk.endDate}), then expiry rules apply.`);
+      }
       notify([r.requesterId], `${r.id} was rejected: ${comment}`, r.id); emit(); return r;
     }
     if (decision === 'ask') {
@@ -783,10 +788,17 @@ export function createEngine(initial?: State) {
       if (!k.emergency && k.endDate) {
         const end = new Date(k.endDate + 'T23:59:59+05:30').getTime();
         if (k.state === 'active' && s.now > end) {
-          if (k.dependsOn || k.criticality === 'Critical') { moveKey(k, 'renewal_overdue'); audit('renewal_overdue', k.id, `${k.id} passed its end date with no renewal. It is critical, so it is NOT switched off: "renewal overdue", and the tool admin decides within ${P.POLICY.renewalGraceDays} working days.`); }
+          if (k.dependsOn || k.criticality === 'Critical') { moveKey(k, 'renewal_overdue'); audit('renewal_overdue', k.id, `${k.id} passed its end date with no renewal. It is critical, so it is NOT switched off: "renewal overdue". Grace: ${P.POLICY.renewalGraceDays} days of reminders, then the decision is escalated.`); notify([k.ownerId, ...toolAdmins(k.tool)], `${k.id} passed its end date: renew or plan revocation`, k.id); }
           else { moveKey(k, 'expired'); audit('expired', k.id, `${k.id} passed its end date with no renewal: EXPIRED. It may still authenticate until revocation is verified.`); notify([k.ownerId, ...toolAdmins(k.tool)], `${k.id} expired: revoke and verify`, k.id); }
         }
         if (k.state === 'renewal_pending' && s.now > end && !k.graceNoted) { k.graceNoted = true; audit('grace', k.id, `${k.id} reached its end date while renewal is pending: stays on for up to ${P.POLICY.renewalGraceDays} days while the decision is made.`); }
+        if (k.state === 'renewal_overdue' && s.now > end + P.POLICY.renewalGraceDays * 864e5 && !k.graceEscalated) {
+          // No renewal was requested at all: after the grace the decision is escalated; the key still stays on.
+          k.graceEscalated = true;
+          const admin = toolAdmins(k.tool)[0] ?? 'ravi'; const mgr = P.person(s.people, k.ownerId)?.managerId ?? null;
+          audit('renewal_grace_expired', k.id, `${k.id} is still unrenewed ${P.POLICY.renewalGraceDays} days after its end date. It stays on (critical). Escalated to security's list; ${name(admin)} (tool admin) is accountable for renew-or-revoke; owner${mgr ? ' and manager' : ''} told.`, { accountable: admin });
+          notify([admin, k.ownerId, mgr, ...D.SECURITY_TEAM], `${k.id} renewal overdue past grace: decision needed`, k.id);
+        }
         if (k.state === 'renewal_pending' && s.now > end + P.POLICY.renewalGraceDays * 864e5 && !k.graceEscalated) {
           k.graceEscalated = true;
           const admin = toolAdmins(k.tool)[0] ?? 'ravi'; const mgr = P.person(s.people, k.ownerId)?.managerId ?? null;

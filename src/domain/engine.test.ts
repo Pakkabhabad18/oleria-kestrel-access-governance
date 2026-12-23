@@ -329,6 +329,23 @@ describe('working-hour escalation (Mon–Fri 09:00–17:00 IST)', () => {
 });
 
 describe('renewal grace', () => {
+  it('a critical key with no renewal request stays on after its end date and is escalated after the grace', () => {
+    e.advance(2 * 1440);
+    expect(e.key('K-031')!.state).toBe('renewal_overdue');
+    expect(types('K-031')).not.toContain('renewal_grace_expired');
+    e.advance(5 * 1440);
+    expect(e.key('K-031')!.state).toBe('renewal_overdue');
+    expect(types('K-031')).toContain('renewal_grace_expired');
+  });
+  it('a rejected renewal returns the key to Active with its old end date; it is not extended', () => {
+    as('rahul'); const r = e.requestRenewal('K-031');
+    const assignee = e.req(r.id)!.steps.find(s => s.status === 'pending')!.assignee!;
+    as(assignee); e.decide(r.id, 'decline', { comment: 'Status page moves to the new key next week' });
+    expect(e.key('K-031')!.state).toBe('active');
+    expect(e.key('K-031')!.endDate).toBe('2027-01-05');
+    expect(types('K-031')).toContain('renewal_rejected');
+  });
+
   it('after 5 days of grace, a critical key becomes renewal overdue (still on) and the decision is escalated', () => {
     as('rahul'); const r = e.requestRenewal('K-031');
     e.advance(2 * 1440);

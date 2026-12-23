@@ -81,11 +81,12 @@ export default function Governance() {
               ['Maximum end date', `Low and Standard ${P.POLICY.endDays.standard} days; High ${P.POLICY.endDays.high} days; Emergency ${P.POLICY.emergencyHours} hours`],
               ['Renewal reminder', `${P.POLICY.renewalReminderDays} days before the end date, to owner and backup`],
               ['Renewal grace', `If renewal is pending at the end date, the key stays on for up to ${P.POLICY.renewalGraceDays} days`],
-              ['At the end date with no renewal', 'Critical or production-dependent: "Renewal overdue", stays on, tool admin decides within 5 working days. Otherwise: "Expired, not revoked" until revocation is verified.'],
+              ['At the end date with no renewal', '5-day grace with reminders. After the grace: critical or production-dependent keys become "Renewal overdue" and stay on; the renewal decision is escalated to the security list and the owner, manager and tool admin are notified. Other keys: "Expired, not revoked" until revocation is verified. A critical production key is never switched off silently.'],
               ['Automatic extension', 'Never'],
-              ['Dormant', `No use for ${P.POLICY.dormantDays} days: tool admin reviews (keep with a reason, or plan revocation). Not switched off automatically.`],
+              ['Dormant: owner first', `No use for ${P.POLICY.dormantDays} days: the owner is asked "Still needed?" and has ${P.POLICY.dormantOwnerResponseDays} calendar days to answer. Yes needs a justification, is recorded as an attestation and returns the key to Active.`],
+              ['Dormant: tool admin decides', `Owner says not needed: the tool admin checks dependencies, then keeps it or plans revocation. No answer in ${P.POLICY.dormantOwnerResponseDays} days: escalated to the tool admin for an explicit keep or revoke decision. No valid owner (or the owner left): straight to the tool admin and the responsible manager. An owner who is also the only admin can't keep their own key; security decides. Never switched off automatically; every step is in the audit trail.`],
               ['Owner leaves', 'Backup becomes owner. With no backup: ownership unresolved, held by their manager, key stays on, tool admin finds an owner.'],
-              ['Escalation', `No answer in ${P.POLICY.escalateAfterHours} hours: backup approver. Over ${P.POLICY.securityListAfterHours} hours: security's stuck-requests list. (Demo counts clock hours, not working hours.)`],
+              ['Escalation', `No answer in ${P.POLICY.escalateAfterHours} working hours: backup approver. Over ${P.POLICY.securityListAfterHours} working hours (one working day): security's stuck-requests list. Working hours: ${P.POLICY.workday.days}, ${P.POLICY.workday.startHour}:00–${P.POLICY.workday.endHour}:00 ${P.POLICY.workday.timeZone}; no public-holiday calendar in this demo. The ${P.POLICY.breakGlassAfterMin}-minute emergency timer counts elapsed minutes.`],
             ]} /></CardBody>
           </Card>
         </TabsContent>
@@ -117,12 +118,12 @@ export default function Governance() {
               <Table>
                 <thead><tr><th>Definition</th><th>Keys</th><th>Share</th><th>At 40 new keys a month</th></tr></thead>
                 <tbody>
-                  <tr><td>Workbook risk column: admin or sensitive data</td><td>{f.highAccess} of {f.n}</td><td>{f.highAccessPct}%</td><td>about {Math.round(40 * f.highAccess / f.n)}</td></tr>
-                  <tr><td>Central rule by access: admin, sensitive data or org-wide (adds K-009, K-014)</td><td>{highByRule} of {f.n}</td><td>{Math.round(highByRule / f.n * 100)}%</td><td>about {Math.round(40 * highByRule / f.n)}</td></tr>
-                  <tr><td>Central rule as keys stand today (no key has an end date)</td><td>{f.n} of {f.n}</td><td>100%</td><td>Not a forecast: new keys always get an end date</td></tr>
+                  <tr><td>High by access, workbook risk column: admin or sensitive data</td><td>{f.highAccess} of {f.n}</td><td>{f.highAccessPct}%</td><td>about {Math.round(40 * f.highAccess / f.n)}</td></tr>
+                  <tr><td>High by access, central rule: admin, sensitive data or org-wide (adds K-009, K-014)</td><td>{highByRule} of {f.n}</td><td>{Math.round(highByRule / f.n * 100)}%</td><td>about {Math.round(40 * highByRule / f.n)}</td></tr>
+                  <tr><td>High by current policy, as legacy keys stand today (none has an end date)</td><td>{f.n} of {f.n}</td><td>100%</td><td>Not a forecast: every issued key gets an end date</td></tr>
                 </tbody>
               </Table>
-              <p>An "under 10%" security share is not supported by this sample. Least-privilege recommendations should narrow some of these before they reach security. Proposal: measure the High share and the narrowing rate for two months after launch, then set the target. <Badge tone="violet">Illustrative</Badge></p>
+              <p><b>Projected High request volume</b> is the last column of the two "by access" rows: about {Math.round(40 * f.highAccess / f.n)}–{Math.round(40 * highByRule / f.n)} a month, an illustrative estimate for new requests that have an end date. An "under 10%" security share is not supported by this sample. Least-privilege recommendations should narrow some of these before they reach security. Proposal: measure the High share and the narrowing rate for two months after launch, then set the target. <Badge tone="violet">Illustrative</Badge></p>
               <p className="text-muted">Assumption: new requests resemble existing keys. The sample is mock data of 35 keys, not the 600 discovered.</p>
             </CardBody>
           </Card>

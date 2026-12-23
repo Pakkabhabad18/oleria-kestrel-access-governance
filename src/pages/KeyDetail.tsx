@@ -12,14 +12,14 @@ import { useEngine } from '@/state/store';
 import { cn, daysBetween, fmtDate, fmtDateTime } from '@/lib/utils';
 
 const MAP: { id: KeyState; also?: KeyState[] }[] = [
-  { id: 'active' }, { id: 'renewal_pending' }, { id: 'renewal_overdue' }, { id: 'dormant_review' }, { id: 'expired' },
+  { id: 'active' }, { id: 'renewal_pending' }, { id: 'renewal_overdue' }, { id: 'dormant_owner_check' }, { id: 'dormant_review' }, { id: 'expired' },
   { id: 'revocation_pending', also: ['containment', 'revocation_sent', 'revocation_failed'] }, { id: 'revoked_verified' },
 ];
 
 function LifecycleMap({ k }: { k: ApiKey }) {
   return (
     <div>
-      <ol className="grid grid-cols-2 gap-1.5 sm:grid-cols-4 xl:grid-cols-7" aria-label="Lifecycle states">
+      <ol className="grid grid-cols-2 gap-1.5 sm:grid-cols-4 xl:grid-cols-8" aria-label="Lifecycle states">
         {MAP.map(m => {
           const here = k.state === m.id || m.also?.includes(k.state);
           return (
@@ -32,6 +32,45 @@ function LifecycleMap({ k }: { k: ApiKey }) {
       </ol>
       <p className="mt-2.5 text-[12.5px] text-muted"><Info className="mr-1 inline size-3.5" />{KEY_STATE[k.state].help}</p>
     </div>
+  );
+}
+
+const ANSWER: Record<string, string> = {
+  still_needed: 'Owner confirmed it is still needed', not_needed: 'Owner says it is no longer needed: dependency assessment by the tool admin',
+  no_response: 'Owner did not answer within 14 days: escalated to the tool admin', no_valid_owner: 'No valid owner: routed to the tool admin and the responsible manager',
+};
+function DormantPanel({ k }: { k: ApiKey }) {
+  const e = useEngine(); const { run } = useRunner(); const me = e.s.actorId; const d = k.dormant!;
+  const [why, setWhy] = React.useState(''); const [note, setNote] = React.useState('');
+  const unused = k.lastUsed ? daysBetween(e.s.now, k.lastUsed) : null;
+  if (k.state === 'dormant_owner_check') {
+    const left = d.ownerDueAt ? Math.ceil((new Date(d.ownerDueAt).getTime() - e.s.now) / 864e5) : null;
+    return (
+      <div className="space-y-2.5" data-testid="dormant-panel">
+        <Callout tone="info" title={`Still needed? Unused for ${unused ?? 'over 90'} days`}>
+          {e.name(d.ownerId)} (owner) was asked on {fmtDate(d.ownerAskedAt)} and has until <b>{fmtDate(d.ownerDueAt)}</b>{left !== null && left >= 0 ? ` (${left} day${left === 1 ? '' : 's'} left)` : ''} to answer. With no answer it goes to the {k.tool} admin. The key stays on meanwhile.
+        </Callout>
+        {k.ownerId === me ? (
+          <div className="flex flex-wrap gap-2">
+            <ActionDialog testid="attest" title="Yes, it is still needed" description="Your answer is recorded as an attestation in the audit trail and the key returns to Active." confirmLabel="Confirm still needed"
+              trigger={open => <Button size="sm" variant="primary" onClick={open} data-testid="dormant-still-needed"><CheckCircle2 />Yes, still needed</Button>}
+              onConfirm={() => run(() => e.confirmDormantNeeded(k.id, why), { title: 'Attestation recorded', body: 'The key is Active again.' }).ok}>
+              <Field label="What still uses this key, and why?" htmlFor="att" required><Textarea id="att" value={why} onChange={ev => setWhy(ev.target.value)} placeholder="For example: the quarterly finance reconciliation job runs in March" data-testid="dormant-justification" /></Field>
+            </ActionDialog>
+            <ActionDialog testid="release" title="No longer needed" description={`The ${k.tool} admin checks dependencies before anything is revoked. Nothing is switched off now.`} confirmLabel="Send to tool admin"
+              trigger={open => <Button size="sm" onClick={open} data-testid="dormant-not-needed"><CircleSlash />No longer needed</Button>}
+              onConfirm={() => run(() => e.releaseDormant(k.id, note), { title: 'Sent to the tool admin', body: 'Dependency assessment requested.' }).ok}>
+              <Field label="Anything the admin should know? (optional)" htmlFor="rel"><Textarea id="rel" value={note} onChange={ev => setNote(ev.target.value)} placeholder="For example: replaced by KEY-1007 in November" /></Field>
+            </ActionDialog>
+          </div>
+        ) : <p className="text-[12.5px] text-muted">Waiting for {e.name(d.ownerId)}. Switch to the owner to answer.</p>}
+      </div>
+    );
+  }
+  return (
+    <Callout tone="info" title="Dormant: tool admin decides" >
+      {d.ownerAnswer ? ANSWER[d.ownerAnswer] : 'Unused for over 90 days'}{d.ownerNote ? `: “${d.ownerNote}”` : ''}. Routed to {d.routedTo.map(x => e.name(x)).join(' and ')}. The admin makes an explicit keep or revoke decision after checking dependencies; nothing is switched off automatically.
+    </Callout>
   );
 }
 
@@ -98,6 +137,7 @@ export default function KeyDetail() {
                 ['Last used', k.lastUsed ? `${fmtDate(k.lastUsed)}${unused !== null ? ` · ${unused} days ago` : ''}` : 'Never'],
                 [k.emergency ? 'Expires' : 'End date', expiryOf(k) ? (k.emergency ? fmtDateTime(expiryOf(k)) : fmtDate(expiryOf(k))) : <span className="text-amber-800">None (High by policy until one is set)</span>],
                 ['Team', k.team],
+                ...(k.dormant ? [['Dormant check', `${fmtDate(k.dormant.flaggedAt)}: ${k.dormant.ownerAnswer ? ANSWER[k.dormant.ownerAnswer] : 'owner asked "Still needed?"'}${k.dormant.outcome ? ` · outcome: ${k.dormant.outcome.replace(/_/g, ' ')}` : ''}`]] as [string, React.ReactNode][] : []),
                 ...(k.issuedFromRequest ? [['Issued from', <RefLink id={k.issuedFromRequest} />] as [string, React.ReactNode]] : []),
                 ...(k.legacy ? [['Workbook proposal', k.proposedAction]] as [string, React.ReactNode][] : []),
                 ['Secret', <span className="text-[12.5px] text-muted">Never stored or shown in this product. Only the last 4 characters identify the key.</span>],
@@ -130,7 +170,7 @@ export default function KeyDetail() {
                       <Field label="Backup owner" htmlFor="bk"><Select id="bk" value={backup} onChange={ev => setBackup(ev.target.value)}><option value="">Choose a person</option>{active.filter(p => p.id !== k.ownerId).map(p => <option key={p.id} value={p.id}>{p.name} · {p.title}</option>)}</Select></Field>
                     </ActionDialog>
                   )}
-                  {(isOwner || isAdmin) && !pt && (
+                  {(isOwner || isAdmin || (k.dormant?.stage === 'admin_review' && k.dormant.routedTo.includes(me))) && !pt && (
                     <ActionDialog testid="transfer" title={`Transfer ownership of ${k.id}`} description="The new owner must accept. For high-risk keys the tool admin confirms too. Nothing changes until then." confirmLabel="Propose transfer"
                       trigger={open => <Button size="sm" onClick={open} data-testid="transfer"><ArrowLeftRight />Transfer ownership</Button>}
                       onConfirm={() => run(() => e.proposeTransfer(k.id, to), { title: 'Transfer proposed', body: `${e.name(to)} was asked to accept.` }).ok}>
@@ -146,15 +186,13 @@ export default function KeyDetail() {
             <Card>
               <CardHeader title="Lifecycle actions" description={isAdmin ? `You are a ${k.tool} admin.` : isOwner ? 'You own this key.' : canRun ? 'Security / incident command.' : 'View only for your role.'} />
               <CardBody className="space-y-3">
-                {k.state === 'dormant_review' && (
-                  <Callout tone="info" title={`Dormant: unused for ${unused ?? 'over 90'} days`}>{isAdmin ? 'Decide: keep it with a reason, or plan revocation after checking what depends on it.' : `${k.tool} admin decides. It stays on until then.`}</Callout>
-                )}
+                {k.dormant && ['dormant_owner_check', 'dormant_review'].includes(k.state) && <DormantPanel k={k} />}
                 {k.state === 'dormant_review' && isAdmin && isOwner && <p className="text-[12.5px] text-muted">You own this key, so keeping it needs an independent decision by another {k.tool} admin or security. You can still retire it.</p>}
                 {k.state === 'dormant_review' && (isAdmin || e.isSecurity(me)) && !isOwner && (
                   <ActionDialog testid="keep" title="Keep this key" description="Record why it is still needed. It returns to Active." confirmLabel="Keep key"
                     trigger={open => <Button size="sm" onClick={open} data-testid="keep-dormant"><CheckCircle2 />Keep (still needed)</Button>}
                     onConfirm={() => run(() => e.keepDormant(k.id, keep), { title: 'Kept after dormant review' }).ok}>
-                    <Field label="Reason" htmlFor="keep"><Textarea id="keep" value={keep} onChange={ev => setKeep(ev.target.value)} placeholder="For example: quarterly finance export runs in March" /></Field>
+                    <Field label="Reason" htmlFor="keep"><Textarea id="keep" value={keep} onChange={ev => setKeep(ev.target.value)} placeholder="For example: quarterly finance export runs in March" data-testid="keep-reason" /></Field>
                   </ActionDialog>
                 )}
                 {(isOwner || k.backupId === me) && !k.emergency && ['active', 'renewal_overdue'].includes(k.state) && (

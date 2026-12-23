@@ -12,7 +12,7 @@ import { pendingCountFor } from './selectors';
 
 const PERSONA_GROUPS: [string, string[]][] = [
   ['Scenario requesters', ['fatima', 'nikhil', 'lisa', 'sana']],
-  ['Managers', ['anjali', 'elena', 'carlos']],
+  ['Managers', ['anjali', 'elena', 'carlos', 'sam']],
   ['Tool admins', ['neha', 'marcus', 'omar', 'jin', 'rahul', 'kabir']],
   ['Security and IT', ['aditi', 'ben', 'mia', 'ravi']],
   ['Other employees', ['karan', 'priya']],

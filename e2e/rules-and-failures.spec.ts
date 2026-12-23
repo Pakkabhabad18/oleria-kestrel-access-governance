@@ -116,7 +116,7 @@ test('notification failure is shown and can be retried', async ({ page }) => {
   await expect(page.getByTestId('notif-failed')).toHaveCount(before - 1);
 });
 
-test('approver timeout escalates to a backup approver after 4 hours', async ({ page }) => {
+test('approver timeout escalates to a backup approver after 4 working hours', async ({ page }) => {
   await as(page, 'karan');
   await advance(page, 240);
   await page.goto('/requests/REQ-2402');
@@ -148,10 +148,13 @@ test('emergency revocation of a production-dependent key, verified and independe
   await expect(page.getByText('Closed', { exact: true })).toBeVisible();
 });
 
-test('dormant key: tool admin decides; failed revocation is never shown as success', async ({ page }) => {
+test('dormant key: owner releases, tool admin plans revocation; failed revocation is never shown as success', async ({ page }) => {
   await as(page, 'kabir');
   await page.goto('/keys/K-008');
-  await expect(page.getByTestId('key-state')).toHaveText('Dormant review');
+  await expect(page.getByTestId('key-state')).toHaveText('Dormant: owner asked');
+  await page.getByTestId('dormant-not-needed').click();
+  await page.getByTestId('release-confirm').click();
+  await expect(page.getByTestId('key-state')).toHaveText('Dormant: admin review');
   await page.getByTestId('plan-revocation').click();
   await page.getByTestId('plan-confirm').click();
   await expect(page.getByTestId('toast-error')).toContainText('Dependency assessment required');

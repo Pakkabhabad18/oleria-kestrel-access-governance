@@ -25,10 +25,11 @@ export const REQUEST_TRANSITIONS: Record<RequestState, RequestState[]> = {
   takeover_done: [],
 };
 export const KEY_TRANSITIONS: Record<KeyState, KeyState[]> = {
-  active: ['renewal_pending', 'renewal_overdue', 'expired', 'dormant_review', 'revocation_pending', 'containment'],
+  active: ['renewal_pending', 'renewal_overdue', 'expired', 'dormant_owner_check', 'dormant_review', 'revocation_pending', 'containment'],
   renewal_pending: ['active', 'renewal_overdue', 'expired', 'revocation_pending', 'containment'],
   renewal_overdue: ['active', 'renewal_pending', 'revocation_pending', 'containment'],
-  expired: ['revocation_pending', 'containment'],
+  expired: ['active', 'revocation_pending', 'containment'], // back to active only when a pending renewal is approved
+  dormant_owner_check: ['active', 'dormant_review', 'containment'],
   dormant_review: ['active', 'revocation_pending', 'containment'],
   revocation_pending: ['revocation_sent', 'revocation_failed', 'active', 'containment'],
   containment: ['revocation_sent', 'revocation_failed'],
@@ -54,7 +55,8 @@ function moveKey(k: ApiKey, to: KeyState) {
 const clone = <T,>(o: T): T => JSON.parse(JSON.stringify(o));
 const nameToId = (name: string | null) => (name ? D.PEOPLE.find(p => p.name === name)?.id ?? null : null);
 const SYSTEM_EVENTS = new Set(['auto_approved', 'issued', 'key_registered', 'routed', 'escalated', 'expired', 'renewal_overdue', 'break_glass_available',
-  'grace', 'issuance_failed', 'notification_failed', 'review_required', 'replacement_planned', 'ownership_unresolved', 'backup_left', 'baseline', 'dormant_flagged']);
+  'grace', 'issuance_failed', 'notification_failed', 'review_required', 'replacement_planned', 'ownership_unresolved', 'backup_left', 'baseline', 'dormant_flagged',
+  'dormant_owner_asked', 'dormant_routed_no_owner', 'dormant_owner_no_response', 'renewal_grace_expired']);
 
 export const bundleById = (id: string | null | undefined): Bundle | undefined => D.BUNDLES.find(b => b.id === id);
 export const toolAdmins = (tool: string) => D.TOOLS.find(t => t.id === tool)?.admins ?? [];
@@ -128,9 +130,8 @@ export function createEngine(initial?: State) {
       const dormant = k.lastUsed && (launch - new Date(k.lastUsed).getTime()) / 864e5 > P.POLICY.dormantDays;
       if (wave) finding({ queue: 'legacy', wave, keyId: k.id, finding: wave === 1 ? 'Critical dependency, no owner' : 'Admin access, no owner', accountableId: toolAdmins(k.tool)[0] ?? 'ravi', action: wave === 1 ? 'Assign an owner. Never disable automatically.' : k.proposedAction, status: 'open', due: null });
       if (dormant) {
-        k.state = 'dormant_review'; k.dormantSince = D.LAUNCH_DATE;
+        flagDormant(k);
         if (!wave && !k.ownerId) finding({ queue: 'legacy', wave: 3, keyId: k.id, finding: 'Dormant over 90 days, no owner', accountableId: toolAdmins(k.tool)[0] ?? 'ravi', action: k.proposedAction, status: 'open', due: null });
-        audit('dormant_flagged', k.id, `${k.id} unused since ${k.lastUsed} (over ${P.POLICY.dormantDays} days): sent to ${name(toolAdmins(k.tool)[0])} (tool admin) for dormant review. Not switched off.`);
       }
     }
     s.now = realNow;
@@ -140,7 +141,7 @@ export function createEngine(initial?: State) {
       purpose: 'Docs build pipeline needs to clone the docs repo nightly', duplicateOverride: { keyId: 'K-023', reason: 'K-023 is a write key owned by DevRel; this pipeline only needs read' } });
     s.actorId = 'karan';
     submitRequest({ clientId: 'seed-karan-1', requesterId: 'karan', ownerId: 'karan', backupId: 'ananya', bundleId: 'dd-metrics', env: 'prod', endDate: '2027-04-04', criticality: 'Normal', purpose: 'Send automated test-run timings to Datadog dashboards' });
-    s.actorId = 'ravi'; s.notifications = [];
+    s.actorId = 'ravi';
   }
 
   // ---------- visibility ----------
@@ -154,7 +155,7 @@ export function createEngine(initial?: State) {
   function visibleKeys(actorId: string) {
     if (isSecurity(actorId) || actorId === 'ravi') return s.keys;
     const tools = adminTools(actorId);
-    return s.keys.filter(k => k.ownerId === actorId || k.backupId === actorId || k.provisionalOwnerId === actorId || tools.includes(k.tool) || (!!k.ownerId && P.isInReportingLine(s.people, actorId, k.ownerId)));
+    return s.keys.filter(k => k.dormant?.routedTo.includes(actorId) || k.ownerId === actorId || k.backupId === actorId || k.provisionalOwnerId === actorId || tools.includes(k.tool) || (!!k.ownerId && P.isInReportingLine(s.people, actorId, k.ownerId)));
   }
 
   // ---------- requests ----------
@@ -204,7 +205,7 @@ export function createEngine(initial?: State) {
     emit(); return r;
   }
 
-  function decide(reqId: string, decision: 'approve' | 'approve_less' | 'ask' | 'decline', opts: { comment?: string; newBundleId?: string } = {}) {
+  function decide(reqId: string, decision: 'approve' | 'approve_less' | 'ask' | 'decline', opts: { comment?: string; newBundleId?: string; endDate?: string } = {}) {
     if (s.sim.approvalServiceDown) throw new NetworkError('The approval service is unavailable (simulated). Your decision was NOT saved and nothing changed. Try again when it recovers.', 'approval_down');
     const r = need(req(reqId), 'Request');
     const comment = (opts.comment || '').trim();
@@ -226,23 +227,46 @@ export function createEngine(initial?: State) {
       audit('clarification_requested', r.id, `${name(s.actorId)} (${role}) asked: "${comment}". Decision clock paused.`);
       notify([r.requesterId], `${r.id}: ${name(s.actorId)} asked a question`, r.id); emit(); return r;
     }
-    if (decision === 'approve_less') {
-      if (!P.canModifyScope(step.role)) throw new PolicyError('Only the tool admin or security can change the access granted. Managers confirm the work is real.');
-      if (comment.length < 5) throw new PolicyError('Record why the access is being narrowed.');
-      const nb = bundleById(opts.newBundleId); if (!nb || nb.tool !== r.tool) throw new PolicyError('Pick narrower access in the same tool.');
-      const before = clone(r.grant), beforeLevel = r.level;
-      r.grant = { bundleId: nb.id, endDate: r.grant?.endDate && r.grant.endDate <= P.defaultEndDate('standard', nowIso()) ? r.grant.endDate : P.defaultEndDate('standard', nowIso()) };
-      r.risk = P.classify({ bundle: nb, endDate: r.grant.endDate }); r.level = r.risk.level;
-      audit('permission_changed', r.id, `${name(s.actorId)} narrowed the grant to "${nb.name}", ends ${r.grant.endDate}: "${comment}". Central policy re-classified ${beforeLevel.toUpperCase()} → ${r.level.toUpperCase()}. Original request unchanged.`, { from: before, to: r.grant });
+    const beforeLevel = r.level;
+    const adjustRoute = () => {
       if (beforeLevel === 'high' && r.level !== 'high') {
         r.steps.filter(x => x.role === 'security' && x.stage === 2 && x.status === 'pending').forEach(x => { x.status = 'not_required'; x.comment = 'Final grant meets no High condition'; });
-        audit('route_changed', r.id, 'Security step no longer required: the narrowed grant meets no High condition. Security told for visibility.');
-        notify([D.SECURITY_TEAM[0]], `${r.id} narrowed from High to ${r.level} (for visibility)`, r.id);
+        audit('route_changed', r.id, 'Security step no longer required: the final grant meets no High condition. Security told for visibility.');
+        notify([D.SECURITY_TEAM[0]], `${r.id} changed from High to ${r.level} (for visibility)`, r.id);
       }
       if (r.level === 'high' && !r.steps.some(x => x.role === 'security')) {
         r.steps.push({ role: 'security', assignee: P.pickSecurity(D.SECURITY_TEAM, s.people, r.requesterId, r.steps.map(x => x.assignee || '')).id, note: 'Added: the grant is High', question: 'Is the high-risk access justified?', stage: 2, status: 'pending', decidedBy: null, decidedAt: null, comment: '', assignedAt: nowIso() });
       }
+    };
+    const requestHadEnd = !!r.original?.endDate;
+    if (decision === 'approve_less') {
+      if (!P.canModifyScope(step.role)) throw new PolicyError('Only the tool admin or security can change the access granted. Managers confirm the work is real.');
+      if (comment.length < 5) throw new PolicyError('Record why the access is being narrowed.');
+      const nb = bundleById(opts.newBundleId); if (!nb || nb.tool !== r.tool) throw new PolicyError('Pick narrower access in the same tool.');
+      // Re-classify on the new bundle first, then enforce that level's end-date maximum.
+      const cap = P.grantEndCapDays(nb, requestHadEnd);
+      const current = r.grant?.endDate ?? null;
+      const endDate = opts.endDate ?? (current && current <= P.addDays(nowIso(), cap) ? current : P.addDays(nowIso(), cap));
+      const err = P.validateGrantEndDate(endDate, cap, nowIso()); if (err) throw new PolicyError(err);
+      const before = clone(r.grant);
+      r.grant = { bundleId: nb.id, endDate };
+      r.risk = P.classify({ bundle: nb, endDate }); r.level = r.risk.level;
+      audit('permission_changed', r.id, `${name(s.actorId)} narrowed the grant to "${nb.name}", ends ${endDate} (policy maximum ${cap} days for this grant): "${comment}". Central policy re-classified ${beforeLevel.toUpperCase()} → ${r.level.toUpperCase()}. Original request unchanged.`, { from: before, to: r.grant });
+      adjustRoute();
+    } else if (decision === 'approve' && r.type === 'new' && r.grant && (opts.endDate || !r.grant.endDate) && P.canModifyScope(step.role)) {
+      // Tool admin or security sets (or shortens) the granted end date. Mandatory when the request had none.
+      const b = need(bundleById(r.grant.bundleId), 'Bundle');
+      const cap = P.grantEndCapDays(b, requestHadEnd);
+      const err = P.validateGrantEndDate(opts.endDate, cap, nowIso()); if (err) throw new PolicyError(err);
+      const before = clone(r.grant);
+      r.grant = { ...r.grant, endDate: opts.endDate! };
+      r.risk = P.classify({ bundle: b, endDate: r.grant.endDate }); r.level = r.risk.level;
+      audit('permission_changed', r.id, `${name(s.actorId)} set the granted end date to ${r.grant.endDate} (maximum ${cap} days)${before?.endDate ? `, was ${before.endDate}` : '; the request had none'}. Central policy re-classified ${beforeLevel.toUpperCase()} → ${r.level.toUpperCase()}. The original request and its risk are kept.`, { from: before, to: r.grant });
+      adjustRoute();
     }
+    // Never issue without a finite end date, whoever approves last.
+    const othersDone = r.steps.every(x => x === step || x.status !== 'pending');
+    if (othersDone && r.type === 'new' && !r.grant?.endDate) throw new PolicyError('This grant has no end date. The tool admin or security must set a granted end date (at most 30 days) before the key can be issued.');
     Object.assign(step, { status: 'approved', decidedBy: s.actorId, decidedAt: nowIso(), comment });
     audit('approval_recorded', r.id, `${name(s.actorId)} approved as ${role}${comment ? `: "${comment}"` : ''}.`);
     if (r.steps.every(x => x.status !== 'pending')) {
@@ -262,6 +286,7 @@ export function createEngine(initial?: State) {
   }
 
   function issue(r: AccessRequest) {
+    if (!r.emergency && !r.grant?.endDate) throw new PolicyError(`Refusing to issue ${r.id}: the grant has no finite end date.`);
     moveReq(r, 'issuing'); r.issuanceAttempts++;
     if (s.sim.toolDown[r.tool]) {
       moveReq(r, 'issuance_failed');
@@ -466,7 +491,7 @@ export function createEngine(initial?: State) {
   }
   function proposeTransfer(keyId: string, toId: string) {
     const k = need(key(keyId), 'Key'); const isAdmin = adminTools(s.actorId).includes(k.tool);
-    if (k.ownerId !== s.actorId && !isAdmin) throw new PolicyError('Only the owner or the tool admin can start a transfer.');
+    if (k.ownerId !== s.actorId && !isAdmin && !(k.dormant?.stage === 'admin_review' && k.dormant.routedTo.includes(s.actorId))) throw new PolicyError('Only the owner, the tool admin or the responsible manager can start a transfer.');
     if (!P.isActive(s.people, toId)) throw new PolicyError('The new owner must currently work at Kestrel.');
     if (toId === k.ownerId) throw new PolicyError('That person already owns this key.');
     if (k.pendingTransfer) throw new PolicyError('A transfer is already waiting.');
@@ -514,6 +539,19 @@ export function createEngine(initial?: State) {
         audit('backup_left', k.id, `Backup ${p.name} left: ${k.id} has no backup. ${name(k.ownerId)} asked to name one.`); notify([k.ownerId], `Name a new backup for ${k.id}`, k.id);
       }
     }
+    for (const k of s.keys.filter(x => x.state === 'dormant_owner_check' && x.dormant?.ownerId === personId)) {
+      if (k.ownerId && P.isActive(s.people, k.ownerId)) {
+        k.dormant!.ownerId = k.ownerId; k.dormant!.routedTo = [k.ownerId];
+        audit('dormant_owner_asked', k.id, `${p.name} left before answering "Still needed?" for ${k.id}; the new owner ${name(k.ownerId)} is asked instead (same deadline).`);
+        notify([k.ownerId], `Still needed? ${k.id} is now yours and has been unused for over ${P.POLICY.dormantDays} days`, k.id);
+      } else {
+        const admin = toolAdmins(k.tool)[0] ?? 'ravi'; const mgr = p.managerId ?? 'sam';
+        Object.assign(k.dormant!, { stage: 'admin_review', ownerAnswer: 'no_valid_owner', routedTo: [admin, mgr] });
+        moveKey(k, 'dormant_review');
+        audit('dormant_routed_no_owner', k.id, `${p.name} left before answering "Still needed?" and ${k.id} has no backup: routed directly to ${name(admin)} (tool admin) and ${name(mgr)} (responsible manager). The key stays on.`);
+        notify([admin, mgr], `Dormant key with no owner: decide on ${k.id}`, k.id);
+      }
+    }
     for (const f of s.findings) if (f.accountableId === personId && f.status === 'open') {
       const k = key(f.keyId); const next = (k ? toolAdmins(k.tool) : []).find(a => a !== personId && P.isActive(s.people, a)) ?? 'ravi';
       f.accountableId = next; audit('finding_reassigned', f.keyId, `${f.id}: ${p.name} left, so ${name(next)} is now accountable.`);
@@ -523,12 +561,69 @@ export function createEngine(initial?: State) {
   }
 
   // ---------- dormant review & revocation ----------
+  /** Who answers for a key with no valid owner: the departed owner's manager, else the creator's manager, else the CTO. */
+  function responsibleManager(k: ApiKey): string {
+    const owner = P.person(s.people, k.ownerId ?? k.dormant?.ownerId);
+    if (owner?.managerId) return owner.managerId;
+    const creator = s.people.find(p => p.name === k.createdBy);
+    return creator?.managerId ?? 'sam';
+  }
+  /** 90 days unused: ask the owner "Still needed?" (14 days to answer). No valid owner: straight to the tool admin and responsible manager. Never switched off. */
+  function flagDormant(k: ApiKey) {
+    const at = nowIso(); const admin = toolAdmins(k.tool)[0] ?? 'ravi';
+    k.dormantSince = at.slice(0, 10);
+    if (k.ownerId && P.isActive(s.people, k.ownerId)) {
+      const due = new Date(s.now + P.POLICY.dormantOwnerResponseDays * 864e5).toISOString();
+      k.dormant = { flaggedAt: at, lastUsed: k.lastUsed, stage: 'owner_check', ownerId: k.ownerId, ownerAskedAt: at, ownerDueAt: due, routedTo: [k.ownerId] };
+      moveKey(k, 'dormant_owner_check');
+      audit('dormant_owner_asked', k.id, `${k.id} unused since ${k.lastUsed ?? 'never'} (over ${P.POLICY.dormantDays} days). Owner ${name(k.ownerId)} asked "Still needed?" and has ${P.POLICY.dormantOwnerResponseDays} days to answer (by ${at.slice(0, 10) === due.slice(0, 10) ? due : due.slice(0, 10)}). The key stays on.`, { dueAt: due });
+      notify([k.ownerId, k.backupId], `Still needed? ${k.id} (${k.tool}) has not been used since ${k.lastUsed ?? 'it was created'}`, k.id);
+    } else {
+      const mgr = responsibleManager(k);
+      k.dormant = { flaggedAt: at, lastUsed: k.lastUsed, stage: 'admin_review', ownerId: k.ownerId, ownerAnswer: 'no_valid_owner', routedTo: [...new Set([admin, mgr])] };
+      moveKey(k, 'dormant_review');
+      audit('dormant_routed_no_owner', k.id, `${k.id} unused since ${k.lastUsed ?? 'never'} (over ${P.POLICY.dormantDays} days) and has no valid owner (${k.ownerId ? `${name(k.ownerId)} has left` : 'none recorded'}). Routed directly to ${name(admin)} (tool admin) for an explicit keep-or-revoke decision and to ${name(mgr)} (responsible manager). The key stays on.`, { routedTo: [admin, mgr] });
+      notify([admin, mgr], `Dormant key with no owner: decide on ${k.id} (${k.tool})`, k.id);
+    }
+  }
+  function escalateDormantToAdmin(k: ApiKey, why: 'not_needed' | 'no_response', note = '') {
+    const d = need(k.dormant, 'Dormant case'); const admin = toolAdmins(k.tool)[0] ?? 'ravi';
+    d.stage = 'admin_review'; d.ownerAnswer = why; d.answeredAt = nowIso(); if (note) d.ownerNote = note; d.routedTo = [...new Set([...d.routedTo, admin])];
+    moveKey(k, 'dormant_review');
+    if (why === 'not_needed') {
+      audit('dormant_owner_released', k.id, `${name(s.actorId)} (owner) says ${k.id} is no longer needed${note ? `: "${note}"` : ''}. Routed to ${name(admin)} (tool admin) for a dependency assessment before any revocation. The key stays on until then.`);
+      notify([admin], `Dependency assessment needed: owner no longer needs ${k.id}`, k.id);
+    } else {
+      audit('dormant_owner_no_response', k.id, `${name(d.ownerId)} did not answer "Still needed?" within ${P.POLICY.dormantOwnerResponseDays} days. Escalated to ${name(admin)} (tool admin) for an explicit keep-or-revoke decision. Not switched off.`);
+      notify([admin, d.ownerId], `No answer from the owner: decide on dormant ${k.id}`, k.id);
+    }
+  }
+  function confirmDormantNeeded(keyId: string, justification: string) {
+    const k = need(key(keyId), 'Key');
+    if (k.state !== 'dormant_owner_check' || !k.dormant) throw new PolicyError('This key is not waiting for its owner to confirm.');
+    if (k.ownerId !== s.actorId) throw new PolicyError('Only the recorded owner can confirm the key is still needed.');
+    const j = (justification || '').trim();
+    if (j.length < 15) throw new PolicyError('Say what still uses this key and why (at least 15 characters).');
+    if (D.SECRET_PATTERN.test(j)) throw new PolicyError('This looks like a secret. Never paste credentials.');
+    Object.assign(k.dormant, { stage: 'closed', ownerAnswer: 'still_needed', ownerNote: j, answeredAt: nowIso(), outcome: 'kept_by_owner' });
+    moveKey(k, 'active'); k.dormantSince = undefined;
+    audit('dormant_attested', k.id, `${name(s.actorId)} (owner) attested that ${k.id} is still needed: "${j}". Attestation recorded; key back to Active. It is checked again if unused for another ${P.POLICY.dormantDays} days.`, { justification: j });
+    emit();
+  }
+  function releaseDormant(keyId: string, note = '') {
+    const k = need(key(keyId), 'Key');
+    if (k.state !== 'dormant_owner_check' || !k.dormant) throw new PolicyError('This key is not waiting for its owner to answer.');
+    if (k.ownerId !== s.actorId) throw new PolicyError('Only the recorded owner can answer.');
+    escalateDormantToAdmin(k, 'not_needed', note.trim()); emit();
+  }
   function keepDormant(keyId: string, reason: string) {
     const k = need(key(keyId), 'Key');
     if (!adminTools(s.actorId).includes(k.tool) && !isSecurity(s.actorId)) throw new PolicyError('Dormant keys are reviewed by their tool admin.');
+    if (k.state === 'dormant_owner_check') throw new PolicyError('The owner has been asked "Still needed?" and has 14 days to answer. The tool admin decides after that, or as soon as the owner releases it.');
     if (k.ownerId === s.actorId) throw new PolicyError("You own this key, so keeping it needs an independent decision: another tool admin or security decides. You can still retire it.");
     if (k.state !== 'dormant_review') throw new PolicyError('This key is not in dormant review.');
     if (reason.trim().length < 10) throw new PolicyError('Record why the key is still needed (for example, a quarterly job).');
+    if (k.dormant) Object.assign(k.dormant, { stage: 'closed', outcome: 'kept_by_admin' });
     moveKey(k, 'active'); k.dormantSince = undefined;
     audit('dormant_kept', k.id, `${name(s.actorId)} (${isSecurity(s.actorId) ? 'security' : 'tool admin'}) kept ${k.id} after dormant review: "${reason.trim()}".`); emit();
   }
@@ -536,10 +631,12 @@ export function createEngine(initial?: State) {
     const k = need(key(keyId), 'Key'); const isAdmin = adminTools(s.actorId).includes(k.tool);
     if (k.ownerId !== s.actorId && !isAdmin) throw new PolicyError('Only the owner or the tool admin can plan a revocation.');
     if (k.state === 'dormant_review' && !isAdmin) throw new PolicyError('Dormant keys are decided by the tool admin.');
+    if (k.state === 'dormant_owner_check') throw new PolicyError('Waiting for the owner to answer "Still needed?". If it is not needed, the owner releases it and the tool admin assesses dependencies.');
     if (!o.checkedUsage) throw new PolicyError('Dependency assessment required: confirm you checked recent usage and what calls this key.');
     if (k.dependsOn && !o.acknowledged) throw new PolicyError(`Something depends on this key (${k.dependsOn}). Confirm a replacement exists or the impact is accepted.`);
     if (k.dependsOn && !isAdmin) throw new PolicyError('A key with production dependencies is retired only by its tool admin.');
     const wasExpired = k.state === 'expired';
+    if (k.dormant && k.state === 'dormant_review') Object.assign(k.dormant, { stage: 'closed', outcome: 'revocation' });
     moveKey(k, 'revocation_pending');
     k.revocation = { kind: wasExpired ? 'expiry' : k.dormantSince ? 'dormant' : 'planned', by: s.actorId, at: nowIso(), note: o.note || '', attempts: 0 };
     audit('revocation_decided', k.id, `Revocation of ${k.id} decided by ${name(s.actorId)}. Dependency assessment: usage checked${k.dependsOn ? `; dependency "${k.dependsOn}" acknowledged` : '; none recorded'}.${o.note ? ' ' + o.note : ''}`); emit();
@@ -640,7 +737,7 @@ export function createEngine(initial?: State) {
       notify(['karan'], 'A key you created outside the request process was found', 'reconciliation');
     }
     let newlyDormant = 0;
-    for (const k of s.keys) if (k.state === 'active' && !k.emergency && k.lastUsed && (s.now - new Date(k.lastUsed).getTime()) / 864e5 > P.POLICY.dormantDays) { moveKey(k, 'dormant_review'); k.dormantSince = s.lastSweep; newlyDormant++; audit('dormant_flagged', k.id, `${k.id} unused over ${P.POLICY.dormantDays} days: sent to the tool admin for dormant review. Not switched off.`); }
+    for (const k of s.keys) if (k.state === 'active' && !k.emergency && k.lastUsed && (s.now - new Date(k.lastUsed).getTime()) / 864e5 > P.POLICY.dormantDays && !(k.dormant?.outcome?.startsWith('kept') && k.dormant.answeredAt && (s.now - new Date(k.dormant.answeredAt).getTime()) / 864e5 < P.POLICY.dormantDays)) { flagDormant(k); newlyDormant++; }
     if (s.sim.staleInventory) s.findings.filter(f => key(f.keyId)?.tool === 'Salesforce' && f.status === 'open').forEach(f => { f.stale = true; });
     audit('reconciliation', 'registry', `Monthly reconciliation (simulated) compared each tool's key list with the registry: 1 post-launch bypass key, ${newlyDormant} newly dormant.${s.sim.staleInventory ? ' Salesforce inventory is stale (last synced 9 days ago): its findings are flagged and not acted on.' : ''} Nothing was disabled.`); emit();
   }
@@ -664,9 +761,9 @@ export function createEngine(initial?: State) {
       if (r.state === 'in_review') {
         const st = activeStage(r);
         for (const step of r.steps.filter(x => x.status === 'pending' && x.stage === st)) {
-          const waited = (s.now - new Date(step.assignedAt).getTime()) / 3600e3;
-          if (waited >= P.POLICY.escalateAfterHours && !step.escalatedFrom) reassign(r, step, `No answer in ${P.POLICY.escalateAfterHours} hours`);
-          else if (waited >= P.POLICY.securityListAfterHours && !step.escalatedToSecurityList) { step.escalatedToSecurityList = true; audit('escalated', r.id, `Waiting over ${P.POLICY.securityListAfterHours} hours: on security's stuck-requests list.`); }
+          const waited = P.workingHoursBetween(new Date(step.assignedAt).getTime(), s.now); // working hours, Mon–Fri 09:00–17:00 IST
+          if (waited >= P.POLICY.escalateAfterHours && !step.escalatedFrom) reassign(r, step, `No answer in ${P.POLICY.escalateAfterHours} working hours`);
+          else if (waited >= P.POLICY.securityListAfterHours && !step.escalatedToSecurityList) { step.escalatedToSecurityList = true; audit('escalated', r.id, `Waiting over ${P.POLICY.securityListAfterHours} working hours (one working day): on security's stuck-requests list.`); }
         }
       }
       if (r.state === 'emergency_pending' && (s.now - new Date(r.createdAt).getTime()) / 60e3 >= P.POLICY.breakGlassAfterMin) {
@@ -676,6 +773,7 @@ export function createEngine(initial?: State) {
       }
     }
     for (const k of s.keys) {
+      if (k.state === 'dormant_owner_check' && k.dormant?.ownerDueAt && s.now > new Date(k.dormant.ownerDueAt).getTime()) escalateDormantToAdmin(k, 'no_response');
       if (k.emergency && k.expiresAt && k.state === 'active' && s.now >= new Date(k.expiresAt).getTime()) {
         moveKey(k, 'expired');
         audit('expired', k.id, `Emergency key ${k.id} reached its 24-hour limit: EXPIRED. Expired is not revoked: the tool admin must revoke and verify it. It was not extended automatically.`);
@@ -688,6 +786,20 @@ export function createEngine(initial?: State) {
           else { moveKey(k, 'expired'); audit('expired', k.id, `${k.id} passed its end date with no renewal: EXPIRED. It may still authenticate until revocation is verified.`); notify([k.ownerId, ...toolAdmins(k.tool)], `${k.id} expired: revoke and verify`, k.id); }
         }
         if (k.state === 'renewal_pending' && s.now > end && !k.graceNoted) { k.graceNoted = true; audit('grace', k.id, `${k.id} reached its end date while renewal is pending: stays on for up to ${P.POLICY.renewalGraceDays} days while the decision is made.`); }
+        if (k.state === 'renewal_pending' && s.now > end + P.POLICY.renewalGraceDays * 864e5 && !k.graceEscalated) {
+          k.graceEscalated = true;
+          const admin = toolAdmins(k.tool)[0] ?? 'ravi'; const mgr = P.person(s.people, k.ownerId)?.managerId ?? null;
+          const renewal = s.requests.find(r => r.type === 'renewal' && r.keyId === k.id && r.state === 'in_review');
+          renewal?.steps.filter(x => x.status === 'pending').forEach(x => { x.escalatedToSecurityList = true; });
+          if (k.dependsOn || k.criticality === 'Critical') {
+            moveKey(k, 'renewal_overdue');
+            audit('renewal_grace_expired', k.id, `Renewal of ${k.id} still undecided ${P.POLICY.renewalGraceDays} days after its end date. It is critical, so it is NOT switched off: now "renewal overdue". Escalated: ${renewal ? `${renewal.id} is on security's stuck-requests list; ` : ''}${name(admin)} (tool admin) is accountable for a decision; ${name(k.ownerId)} (owner)${mgr ? ` and ${name(mgr)} (manager)` : ''} told.`, { accountable: admin });
+          } else {
+            moveKey(k, 'expired');
+            audit('renewal_grace_expired', k.id, `Renewal of ${k.id} still undecided ${P.POLICY.renewalGraceDays} days after its end date: grace over, now EXPIRED (not revoked; it may still authenticate). Escalated: ${renewal ? `${renewal.id} is on security's stuck-requests list; ` : ''}${name(admin)} (tool admin) must decide renewal or revoke and verify; owner${mgr ? ' and manager' : ''} told.`, { accountable: admin });
+          }
+          notify([admin, k.ownerId, mgr, ...D.SECURITY_TEAM.slice(0, 1)], `Renewal grace over for ${k.id}: decision needed`, k.id);
+        }
       }
     }
     emit();
@@ -710,7 +822,7 @@ export function createEngine(initial?: State) {
     setActor(id: string) { s.actorId = id; emit(); },
     submitRequest, decide, answerQuestion, retryIssuance, requestTakeover, decideTakeover, submitEmergency, oncallApprove, breakGlass, openBreakGlassNow,
     completeReview, requestExtension, decideExtension, requestRenewal, setBackup, proposeTransfer, acceptTransfer, confirmTransferAsAdmin, personLeaves,
-    keepDormant, planRevocation, runRevocation, verifyRevocation, retryRevocation, reportCompromise, authorizeContainment, updateImpact, completeIncidentReview,
+    keepDormant, confirmDormantNeeded, releaseDormant, planRevocation, runRevocation, verifyRevocation, retryRevocation, reportCompromise, authorizeContainment, updateImpact, completeIncidentReview,
     setBundleLabel, runReconciliation, advance, setSim, retryNotification,
   };
 }

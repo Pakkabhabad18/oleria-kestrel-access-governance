@@ -77,3 +77,21 @@ describe('workbook facts used in the UI and brief', () => {
     expect(byRule).toBe(15);
   });
 });
+
+describe('business calendar', () => {
+  const ist = (s: string) => new Date(s + '+05:30').getTime();
+  it('counts only Monday to Friday, 09:00 to 17:00 IST', () => {
+    expect(P.workingHoursBetween(ist('2027-01-04T10:00:00'), ist('2027-01-04T14:00:00'))).toBe(4);
+    expect(P.workingHoursBetween(ist('2027-01-04T16:00:00'), ist('2027-01-05T10:00:00'))).toBe(2);
+    expect(P.workingHoursBetween(ist('2027-01-08T15:00:00'), ist('2027-01-11T11:00:00'))).toBe(4); // Fri → Mon
+    expect(P.workingHoursBetween(ist('2027-01-09T09:00:00'), ist('2027-01-10T18:00:00'))).toBe(0); // weekend
+    expect(P.workingHoursBetween(ist('2027-01-04T18:00:00'), ist('2027-01-05T08:00:00'))).toBe(0); // overnight
+  });
+  it('caps granted end dates by the re-classified bundle, and at 30 days when the request had none', () => {
+    const b = (id: string) => D.BUNDLES.find(x => x.id === id)!;
+    expect(P.grantEndCapDays(b('gh-ml-pipeline'), true)).toBe(90);
+    expect(P.grantEndCapDays(b('gh-ml-pipeline'), false)).toBe(30);
+    expect(P.grantEndCapDays(b('gh-org-admin'), true)).toBe(30);
+    expect(P.validateGrantEndDate(null, 30, '2027-01-04T04:30:00Z')).toMatch(/required/);
+  });
+});

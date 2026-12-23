@@ -6,7 +6,7 @@ import * as D from '@/domain/seed';
 import type { AccessRequest, Classification, Grant } from '@/domain/types';
 import { ApprovalChain, AuditList, PersonName, REQUEST_TYPE_LABEL, RequestStateBadge, RiskBadge, ROLE_LABEL, useRunner } from '@/components/app/domain';
 import { Button } from '@/components/ui/button';
-import { Badge, Callout, Card, CardBody, CardHeader, Empty, Field, Kv, PageHeader, Select, Textarea } from '@/components/ui/primitives';
+import { Badge, Callout, Card, CardBody, CardHeader, Empty, Field, Input, Kv, PageHeader, Select, Textarea } from '@/components/ui/primitives';
 import { useEngine } from '@/state/store';
 import { fmtDate, fmtDateTime, fmtDuration } from '@/lib/utils';
 
@@ -30,6 +30,7 @@ function GrantCard({ title, grant, risk, tone, testid }: { title: string; grant:
 function DecisionPanel({ r }: { r: AccessRequest }) {
   const e = useEngine(); const { run } = useRunner(); const me = e.s.actorId;
   const [comment, setComment] = React.useState(''); const [narrowTo, setNarrowTo] = React.useState('');
+  const [grantEnd, setGrantEnd] = React.useState('');
   const step = e.stepFor(r, me);
   if (r.type === 'takeover') {
     if (r.state !== 'takeover_pending' || r.steps[0]?.assignee !== me) return null;
@@ -54,7 +55,12 @@ function DecisionPanel({ r }: { r: AccessRequest }) {
   const current = r.grant ? D.BUNDLES.find(b => b.id === r.grant!.bundleId) : null;
   const options = D.BUNDLES.filter(b => b.tool === r.tool && b.id !== current?.id && !b.emergencyEligible);
   const narrowB = D.BUNDLES.find(b => b.id === narrowTo);
-  const narrowRisk = narrowB ? P.classify({ bundle: narrowB, endDate: P.addDays(e.nowIso(), Math.min(P.maxEndDays(P.classify({ bundle: narrowB, endDate: '2099-01-01' }).level), 90)) }) : null;
+  const requestHadEnd = !!r.original?.endDate;
+  const capBundle = narrowB ?? current;
+  const capDays = capBundle ? P.grantEndCapDays(capBundle, requestHadEnd) : P.POLICY.endDays.high;
+  const narrowRisk = narrowB ? P.classify({ bundle: narrowB, endDate: grantEnd || r.grant?.endDate || P.addDays(e.nowIso(), capDays) }) : null;
+  const needsEnd = canNarrow && r.type === 'new' && !r.grant?.endDate;
+  const endOpt = grantEnd ? { endDate: grantEnd } : {};
   return (
     <Card className="border-accent ring-1 ring-accent/30" data-testid="decision-panel">
       <CardHeader title={`Your decision as ${ROLE_LABEL[step.role].toLowerCase()}`} description={step.question} />
@@ -67,11 +73,17 @@ function DecisionPanel({ r }: { r: AccessRequest }) {
             {narrowRisk && <div className="mt-1.5 flex items-center gap-2 text-[12.5px]">Grant would be <RiskBadge level={narrowRisk.level} /> {narrowRisk.reasons.map(x => x.text).join('; ')}</div>}
           </Field>
         )}
+        {canNarrow && r.type === 'new' && (
+          <Field label={needsEnd ? 'Granted end date (required)' : 'Granted end date (optional change)'} htmlFor="grant-end"
+            hint={needsEnd ? `The request has no end date. It stays on record as High, but the key is never issued without one: at most ${capDays} days.` : `At most ${capDays} days for this access level. Leave empty to keep ${fmtDate(r.grant?.endDate)}.`}>
+            <Input id="grant-end" type="date" value={grantEnd} min={P.addDays(e.nowIso(), 1)} max={P.addDays(e.nowIso(), capDays)} onChange={ev => setGrantEnd(ev.target.value)} data-testid="grant-end" />
+          </Field>
+        )}
         {!canNarrow && step.role === 'manager' && <p className="text-[12.5px] text-muted">Managers confirm the work is real. Changing the access level is the tool admin's call.</p>}
         <div className="flex flex-wrap gap-2">
           {narrowTo
-            ? <Button variant="primary" data-testid="decide-narrow" onClick={() => run(() => e.decide(r.id, 'approve_less', { comment, newBundleId: narrowTo }), { title: 'Approved with less access', body: 'Original request kept on record.' })}><Minimize2 />Approve with less access</Button>
-            : <Button variant="primary" data-testid="decide-approve" onClick={() => run(() => e.decide(r.id, 'approve', { comment }), { title: 'Approval recorded' })}><Check />Approve</Button>}
+            ? <Button variant="primary" data-testid="decide-narrow" onClick={() => run(() => e.decide(r.id, 'approve_less', { comment, newBundleId: narrowTo, ...endOpt }), { title: 'Approved with less access', body: 'Original request kept on record.' })}><Minimize2 />Approve with less access</Button>
+            : <Button variant="primary" data-testid="decide-approve" onClick={() => run(() => e.decide(r.id, 'approve', { comment, ...(canNarrow ? endOpt : {}) }), { title: 'Approval recorded' })}><Check />Approve</Button>}
           <Button data-testid="decide-ask" onClick={() => run(() => e.decide(r.id, 'ask', { comment }), { title: 'Question sent', body: 'The decision clock is paused until the requester answers.' })}><HelpCircle />Ask a question</Button>
           <Button variant="dangerOutline" data-testid="decide-reject" onClick={() => run(() => e.decide(r.id, 'decline', { comment }), { title: 'Request rejected' })}><X />Reject</Button>
         </div>

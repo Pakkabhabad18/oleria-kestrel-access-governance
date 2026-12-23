@@ -24,7 +24,7 @@ export function SimulationPanel() {
     <Sheet open={simOpen} onOpenChange={setSimOpen} title="Simulation controls" description="Move time and inject failures. Everything here is simulated in your browser and recorded in the audit history.">
       <section>
         <h3 className="mb-2 text-[12px] font-semibold uppercase tracking-wide text-muted">Clock</h3>
-        <div className="flex flex-wrap gap-2"><Button size="sm" onClick={() => adv(15)} data-testid="adv-15">+15 minutes</Button><Button size="sm" onClick={() => adv(240)} data-testid="adv-240">+4 hours</Button><Button size="sm" onClick={() => adv(1440)} data-testid="adv-1440">+24 hours</Button><Button size="sm" onClick={() => adv(1440 * 7)}>+7 days</Button></div>
+        <div className="flex flex-wrap gap-2"><Button size="sm" onClick={() => adv(15)} data-testid="adv-15">+15 minutes</Button><Button size="sm" onClick={() => adv(240)} data-testid="adv-240">+4 hours</Button><Button size="sm" onClick={() => adv(1440)} data-testid="adv-1440">+24 hours</Button><Button size="sm" onClick={() => adv(1440 * 7)} data-testid="adv-10080">+7 days</Button></div>
       </section>
       <section>
         <h3 className="mb-2 text-[12px] font-semibold uppercase tracking-wide text-muted">Network on next submission</h3>

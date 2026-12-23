@@ -7,8 +7,11 @@ export const POLICY = Object.freeze({
   endDays: Object.freeze({ low: 90, standard: 90, high: 30 } as const),
   emergencyHours: 24,
   breakGlassAfterMin: 15,
+  /** Approval escalation counts working hours on the business calendar below. */
   escalateAfterHours: 4,
-  securityListAfterHours: 24,
+  securityListAfterHours: 8, // one working day
+  workday: Object.freeze({ startHour: 9, endHour: 17, days: 'Monday to Friday', timeZone: 'IST (UTC+05:30)' }),
+  dormantOwnerResponseDays: 14,
   renewalReminderDays: 14,
   renewalGraceDays: 5,
   dormantDays: 90,
@@ -45,7 +48,39 @@ export function addDays(fromIso: string | number, days: number): string {
 }
 export function defaultEndDate(level: Exclude<Level, 'emergency'>, fromIso: string | number): string { return addDays(fromIso, POLICY.endDays[level]); }
 
-/** End date must exist (or the grant is High) and stay within the policy maximum for its level. */
+/** Working hours between two instants on the business calendar: Monday to Friday, 09:00–17:00 IST.
+ * Public holidays are not modelled. The emergency break-glass timer does NOT use this; it counts elapsed minutes. */
+export const IST_OFFSET_MS = 5.5 * 3600e3;
+export function workingHoursBetween(startMs: number, endMs: number): number {
+  if (endMs <= startMs) return 0;
+  const a = startMs + IST_OFFSET_MS, b = endMs + IST_OFFSET_MS; // shifted so UTC fields read as IST wall-clock time
+  let total = 0;
+  for (let day = Math.floor(a / 864e5) * 864e5; day < b; day += 864e5) {
+    const dow = new Date(day).getUTCDay(); if (dow === 0 || dow === 6) continue;
+    const open = day + POLICY.workday.startHour * 3600e3, close = day + POLICY.workday.endHour * 3600e3;
+    total += Math.max(0, Math.min(close, b) - Math.max(open, a));
+  }
+  return total / 3600e3;
+}
+
+/** Longest end date an approver may grant. Risk is re-classified on the granted bundle first (High: 30 days,
+ * Standard/Low: 90). A request submitted with no end date is always capped at the High maximum (30 days). */
+export function grantEndCapDays(bundle: AccessAttrs, requestHadEndDate: boolean): number {
+  const byAccess = classify({ bundle, endDate: '2099-12-31' }).level;
+  const cap = maxEndDays(byAccess);
+  return requestHadEndDate ? cap : Math.min(cap, POLICY.endDays.high);
+}
+/** A granted end date is mandatory before issuance: finite, in the future, within the cap. */
+export function validateGrantEndDate(endDate: string | null | undefined, capDays: number, nowIso: string): string | null {
+  if (!endDate) return `A granted end date is required before this key can be issued (at most ${capDays} days).`;
+  if (endDate <= nowIso.slice(0, 10)) return 'The granted end date must be in the future.';
+  const max = addDays(nowIso, capDays);
+  if (endDate > max) return `The granted end date can be at most ${capDays} days away (until ${max}).`;
+  return null;
+}
+
+/** At submission an end date may be missing (the request is then High); if present it must be within policy.
+ * Issuance separately requires a finite granted end date (validateGrantEndDate). */
 export function validateEndDate(endDate: string | null, bundle: AccessAttrs, nowIso: string): string | null {
   if (!endDate) return null; // allowed, but classify() makes it High
   const today = nowIso.slice(0, 10);

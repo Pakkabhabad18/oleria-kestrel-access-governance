@@ -52,7 +52,7 @@ export interface AccessRequest {
 }
 
 export type KeyState =
-  | 'active' | 'renewal_pending' | 'renewal_overdue' | 'expired' | 'dormant_review'
+  | 'active' | 'renewal_pending' | 'renewal_overdue' | 'expired' | 'dormant_owner_check' | 'dormant_review'
   | 'revocation_pending' | 'containment' | 'revocation_sent' | 'revocation_failed' | 'revoked_verified';
 
 export interface Revocation { kind: 'planned' | 'expiry' | 'emergency containment' | 'dormant'; by: string; at: string; note?: string; attempts: number }
@@ -68,7 +68,18 @@ export interface ApiKey {
   ownershipUnresolved: boolean; provisionalOwnerId: string | null; compromised: boolean; incidentId?: string;
   issuedFromRequest: string | null; bundleId?: string; revocation?: Revocation; revokedAt?: string;
   extensionRequest?: { by: string; reason: string; at: string; status: 'pending' | 'approved' | 'declined'; approverId: string | null };
-  graceNoted?: boolean; dormantSince?: string;
+  graceNoted?: boolean; graceEscalated?: boolean; dormantSince?: string; dormant?: DormantCase;
+}
+
+/** One dormant-key case: owner asked "Still needed?", then (if needed) the tool admin decides. */
+export interface DormantCase {
+  flaggedAt: string; lastUsed: string | null;
+  stage: 'owner_check' | 'admin_review' | 'closed';
+  ownerId: string | null; ownerAskedAt?: string; ownerDueAt?: string;
+  ownerAnswer?: 'still_needed' | 'not_needed' | 'no_response' | 'no_valid_owner';
+  ownerNote?: string; answeredAt?: string;
+  routedTo: string[];
+  outcome?: 'kept_by_owner' | 'kept_by_admin' | 'revocation';
 }
 
 export interface Impact { name: string; status: 'impact unknown' | 'impacted' | 'replacement requested' | 'restored' }

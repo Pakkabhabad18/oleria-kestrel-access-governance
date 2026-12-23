@@ -9,7 +9,7 @@ export async function sim(page: Page, fn: () => Promise<void>) {
   await page.keyboard.press('Escape');
   await expect(page.getByRole('dialog')).toHaveCount(0);
 }
-export async function advance(page: Page, minutes: 15 | 240 | 1440) {
+export async function advance(page: Page, minutes: 15 | 240 | 1440 | 10080) {
   await sim(page, async () => { await page.getByTestId(`adv-${minutes}`).click(); });
 }
 export async function loadScenario(page: Page, id: string) {

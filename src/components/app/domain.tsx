@@ -19,7 +19,8 @@ export const KEY_STATE: Record<KeyState, { label: string; tone: Tone; help: stri
   renewal_pending: { label: 'Renewal pending', tone: 'blue', help: 'Renewal requested. If the end date passes while pending, the key stays on for up to 5 days.' },
   renewal_overdue: { label: 'Renewal overdue', tone: 'amber', help: 'Past its end date with no renewal. It is critical, so it is not switched off; the tool admin decides within 5 working days.' },
   expired: { label: 'Expired, not revoked', tone: 'amber', help: 'The end date passed. Expired does not mean revoked: the key may still authenticate until revocation is verified.' },
-  dormant_review: { label: 'Dormant review', tone: 'violet', help: 'No recorded use in over 90 days. The tool admin decides whether to keep or retire it. Not switched off automatically.' },
+  dormant_owner_check: { label: 'Dormant: owner asked', tone: 'violet', help: 'No recorded use in over 90 days. The owner has been asked "Still needed?" and has 14 days to answer. Not switched off automatically.' },
+  dormant_review: { label: 'Dormant: admin review', tone: 'violet', help: 'Unused for over 90 days and the owner released it, did not answer in 14 days, or there is no valid owner. The tool admin makes an explicit keep-or-revoke decision. Not switched off automatically.' },
   revocation_pending: { label: 'Revocation pending', tone: 'amber', help: 'A revocation has been decided but not yet sent to the tool. The key still works.' },
   containment: { label: 'Emergency containment', tone: 'red', help: 'Emergency revocation authorized for a compromised key. Send and verify the revocation.' },
   revocation_sent: { label: 'Revocation sent, unverified', tone: 'amber', help: 'The tool accepted the revocation request. It is not counted as off until verification confirms the key no longer authenticates.' },
@@ -96,7 +97,7 @@ export function ApprovalChain({ r }: { r: AccessRequest }) {
             </div>
             <div className="mt-1 text-[12.5px] text-muted">{st.question}{st.decidedAt && ` · decided ${fmtDateTime(st.decidedAt)}`}</div>
             {st.note && <div className="mt-1 text-[12.5px] text-ink-2">{st.note}</div>}
-            {st.escalatedFrom && <div className="mt-1 text-[12.5px] text-amber-800">Escalated from {e.name(st.escalatedFrom)}: no answer in 4 hours.</div>}
+            {st.escalatedFrom && <div className="mt-1 text-[12.5px] text-amber-800">Escalated from {e.name(st.escalatedFrom)}: no answer in 4 working hours.</div>}
             {st.comment && <div className="mt-1.5 rounded bg-canvas px-2 py-1.5 text-[12.5px]">Rationale: “{st.comment}”</div>}
           </li>
         );

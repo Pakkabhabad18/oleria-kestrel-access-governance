@@ -94,9 +94,9 @@ export default function Overview() {
         <Card>
           <CardHeader title="How much will reach security?" description="Evidence for the routing target" />
           <CardBody className="space-y-2.5 text-[13px]">
-            <p><b>{f.highAccess} of {f.n} ({f.highAccessPct}%)</b> sampled keys are High in the workbook's risk column (admin rights or sensitive data).</p>
-            <p><b>15 of {f.n} (43%)</b> are High under the central rule, which also counts org-wide scope (K-009, K-014).</p>
-            <p>If new requests looked like today's keys, about <b>{perMonthLow}–{perMonthHigh} a month</b> would need security (40 new keys a month). The earlier "under 10%" aim is not supported. Track the share and narrowing rate for two months, then set the target.</p>
+            <p><b>High by access: {f.highAccess}–15 of {f.n} ({f.highAccessPct}–43%).</b> Admin rights or sensitive data in the workbook's risk column is {f.highAccess}; the central rule also counts org-wide scope (K-009, K-014), giving 15.</p>
+            <p><b>High by current policy: {f.n} of {f.n}.</b> No legacy key has an end date, and a missing end date alone makes a key High. This describes today's keys, not new requests.</p>
+            <p><b>Projected High request volume: about {perMonthLow}–{perMonthHigh} a month.</b> An illustrative estimate of new requests that are High by access (40 new keys a month, each with an end date). The earlier "under 10%" aim is not supported. Track the share and narrowing rate for two months, then set the target.</p>
           </CardBody>
         </Card>
         <Card>

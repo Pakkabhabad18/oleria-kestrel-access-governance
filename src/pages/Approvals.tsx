@@ -1,7 +1,7 @@
 import { Inbox } from 'lucide-react';
 import { Link, useNavigate } from 'react-router-dom';
 import { PersonName, REQUEST_TYPE_LABEL, RiskBadge, ROLE_LABEL } from '@/components/app/domain';
-import { pendingFor } from '@/components/app/selectors';
+import { dormantFor, pendingFor } from '@/components/app/selectors';
 import { Button } from '@/components/ui/button';
 import { Badge, Callout, Card, CardBody, CardHeader, Empty, PageHeader, Table } from '@/components/ui/primitives';
 import { useEngine } from '@/state/store';
@@ -16,7 +16,8 @@ export default function Approvals() {
   const exts = e.s.keys.filter(k => k.extensionRequest?.status === 'pending' && k.extensionRequest.approverId === me);
   const reviews = e.isSecurity(me) ? e.s.reviews.filter(r => r.status === 'open') : [];
   const stuck = e.isSecurity(me) ? e.s.requests.filter(r => r.state === 'in_review' && r.steps.some(st => st.status === 'pending' && st.escalatedToSecurityList)) : [];
-  const nothing = !mine.length && !transfers.length && !exts.length && !reviews.length && !stuck.length;
+  const dormant = dormantFor(e, me);
+  const nothing = !mine.length && !transfers.length && !exts.length && !reviews.length && !stuck.length && !dormant.length;
   return (
     <>
       <PageHeader title="Approval inbox" description={`Decisions waiting for ${e.name(me)}. Everything here can also be answered from the Slack notification (simulated).`} />
@@ -46,6 +47,19 @@ export default function Approvals() {
               </Table>
             </Card>
           )}
+          {dormant.length > 0 && (
+            <Card data-testid="inbox-dormant">
+              <CardHeader title="Dormant keys" description="Unused for over 90 days. Owners answer “Still needed?” within 14 days; then the tool admin decides. Nothing is switched off automatically." />
+              <Table><thead><tr><th>Key</th><th>Tool</th><th>Last used</th><th>Waiting for</th><th /></tr></thead>
+                <tbody>{dormant.map(k => (
+                  <tr key={k.id}>
+                    <td><Link className="font-mono text-accent" to={`/keys/${k.id}`}>{k.id}</Link><div className="text-[12px] text-muted">{k.name}</div></td><td>{k.tool}</td><td>{k.lastUsed ?? 'never'}</td>
+                    <td>{k.state === 'dormant_owner_check' ? <>You (owner) · answer by {fmtDateTime(k.dormant?.ownerDueAt)}</> : e.adminTools(me).includes(k.tool) ? 'You (tool admin): keep or revoke' : 'Tool admin decides; you are the responsible manager'}</td>
+                    <td><Button size="sm" onClick={() => nav(`/keys/${k.id}`)} data-testid={`dormant-open-${k.id}`}>Open</Button></td>
+                  </tr>))}</tbody>
+              </Table>
+            </Card>
+          )}
           {transfers.length > 0 && <Card><CardHeader title="Ownership transfers" /><CardBody className="space-y-2 text-[13px]">{transfers.map(k => <div key={k.id} className="flex items-center justify-between gap-2"><span><Link className="font-mono text-accent" to={`/keys/${k.id}`}>{k.id}</Link> · {k.name} → {e.name(k.pendingTransfer!.to)}</span><Button size="sm" onClick={() => nav(`/keys/${k.id}`)}>Open</Button></div>)}</CardBody></Card>}
           {exts.length > 0 && <Card><CardHeader title="Emergency key extensions" /><CardBody className="space-y-2 text-[13px]">{exts.map(k => <div key={k.id} className="flex items-center justify-between gap-2"><span><Link className="font-mono text-accent" to={`/keys/${k.id}`}>{k.id}</Link> · {k.extensionRequest!.reason}</span><Button size="sm" onClick={() => nav(`/keys/${k.id}`)}>Open</Button></div>)}</CardBody></Card>}
           {reviews.length > 0 && (
@@ -56,7 +70,7 @@ export default function Approvals() {
               </Table>
             </Card>
           )}
-          {stuck.length > 0 && <Card><CardHeader title="Stuck requests (over 24 hours)" description={`Security's list. Members: ${D.SECURITY_TEAM.map(id => e.name(id)).join(', ')}.`} /><CardBody className="space-y-2 text-[13px]">{stuck.map(r => <div key={r.id}><Link className="font-mono text-accent" to={`/requests/${r.id}`}>{r.id}</Link> · {r.tool} · waiting on {r.steps.filter(x => x.status === 'pending').map(x => e.name(x.assignee)).join(', ')}</div>)}</CardBody></Card>}
+          {stuck.length > 0 && <Card><CardHeader title="Stuck requests (over one working day)" description={`Security's list. Members: ${D.SECURITY_TEAM.map(id => e.name(id)).join(', ')}.`} /><CardBody className="space-y-2 text-[13px]">{stuck.map(r => <div key={r.id}><Link className="font-mono text-accent" to={`/requests/${r.id}`}>{r.id}</Link> · {r.tool} · waiting on {r.steps.filter(x => x.status === 'pending').map(x => e.name(x.assignee)).join(', ')}</div>)}</CardBody></Card>}
         </div>
       )}
     </>

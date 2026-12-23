@@ -7,9 +7,10 @@ const as = (id: string) => e.setActor(id);
 const draft = (o: Record<string, unknown> = {}) => ({ clientId: 'c' + Math.random(), requesterId: 'lisa', ownerId: 'lisa', backupId: 'carlos', bundleId: 'sf-write-leads', endDate: '2027-03-01', env: 'prod', purpose: 'Import webinar sign-ups from ON24 as leads', criticality: 'Normal' as const, ...o });
 
 describe('seed', () => {
-  it('starts with 35 workbook keys, 9 in dormant review, and seed requests', () => {
+  it('starts with 35 workbook keys, 9 dormant (owners asked first), and seed requests', () => {
     expect(e.s.keys).toHaveLength(35);
-    expect(e.s.keys.filter(k => k.state === 'dormant_review').map(k => k.id)).toEqual(['K-005', 'K-008', 'K-009', 'K-016', 'K-018', 'K-020', 'K-024', 'K-026', 'K-028']);
+    expect(e.s.keys.filter(k => k.state === 'dormant_owner_check').map(k => k.id)).toEqual(['K-008', 'K-026']);
+    expect(e.s.keys.filter(k => k.state === 'dormant_review').map(k => k.id)).toEqual(['K-005', 'K-009', 'K-016', 'K-018', 'K-020', 'K-024', 'K-028']);
     expect(e.s.findings.filter(f => f.queue === 'legacy').map(f => f.wave)).toEqual(expect.arrayContaining([1, 2, 3]));
     expect(e.req('REQ-2401')?.steps.find(s => s.role === 'tool_admin')?.assignee).toBe('marcus');
   });
@@ -119,11 +120,11 @@ describe('lifecycle', () => {
     expect(e.key('K-031')?.state).toBe(e.key('K-031')?.dependsOn ? 'renewal_overdue' : 'expired');
   });
   it('dormant review goes to the tool admin', () => {
-    as('omar'); expect(() => e.keepDormant('K-008', 'still needed for quarterly job')).toThrow(/tool admin/);
-    as('aditi'); e.keepDormant('K-008', 'Quarterly finance export uses it'); expect(e.key('K-008')?.state).toBe('active');
+    as('omar'); expect(() => e.keepDormant('K-009', 'still needed for quarterly job')).toThrow(/tool admin/);
+    as('neha'); e.keepDormant('K-009', 'Quarterly audit export still uses it'); expect(e.key('K-009')?.state).toBe('active');
   });
   it('revocation needs a dependency check, then send, then verify; failures are visible', () => {
-    as('kabir');
+    as('kabir'); e.releaseDormant('K-008', 'Looker setup finished');
     expect(() => e.planRevocation('K-008', { checkedUsage: false, acknowledged: false })).toThrow(/Dependency assessment/);
     e.planRevocation('K-008', { checkedUsage: true, acknowledged: false });
     e.runRevocation('K-008'); expect(e.key('K-008')?.state).toBe('revocation_sent');
@@ -165,13 +166,180 @@ describe('governance and audit', () => {
   });
 });
 
-describe('dormant review independence', () => {
-  it('an owner who is also the only tool admin cannot keep their own dormant key; security can', () => {
-    const e = createEngine();
-    e.setActor('kabir');
-    expect(() => e.keepDormant('K-008', 'Still needed for quarterly checks')).toThrow(/independent/);
-    e.setActor('aditi');
-    e.keepDormant('K-008', 'Still needed for quarterly checks');
+const types = (id: string) => e.s.audit.filter(a => a.ref === id).map(a => a.type);
+
+describe('dormant keys: owner first, then tool admin', () => {
+  it('asks the recorded owner "Still needed?" with a 14-day deadline and never switches the key off', () => {
+    const k = e.key('K-008')!;
+    expect(k.state).toBe('dormant_owner_check');
+    expect(k.dormant?.ownerId).toBe('kabir');
+    expect(k.dormant?.ownerDueAt?.slice(0, 10)).toBe('2027-01-11');
+    expect(types('K-008')).toContain('dormant_owner_asked');
+    expect(e.s.notifications.some(n => n.ref === 'K-008' && n.to.includes('kabir') && /Still needed/.test(n.subject))).toBe(true);
+  });
+  it('owner confirmation: needs a justification, records the attestation, returns the key to Active', () => {
+    as('neha'); expect(() => e.confirmDormantNeeded('K-008', 'Still used by the Looker job')).toThrow(/recorded owner/);
+    as('kabir'); expect(() => e.confirmDormantNeeded('K-008', 'yes')).toThrow(/at least 15/);
+    e.confirmDormantNeeded('K-008', 'Quarterly finance reconciliation job still reads with it');
+    const k = e.key('K-008')!;
+    expect(k.state).toBe('active');
+    expect(k.dormant).toMatchObject({ ownerAnswer: 'still_needed', outcome: 'kept_by_owner', stage: 'closed' });
+    expect(types('K-008')).toContain('dormant_attested');
+  });
+  it('owner rejection: routes a dependency assessment to the tool admin; the key stays on', () => {
+    as('neha'); e.releaseDormant('K-026', 'Old on-call bot, replaced in 2025');
+    const k = e.key('K-026')!;
+    expect(k.state).toBe('dormant_review');
+    expect(k.dormant).toMatchObject({ ownerAnswer: 'not_needed', stage: 'admin_review' });
+    expect(k.dormant?.routedTo).toContain('rahul');
+    expect(types('K-026')).toContain('dormant_owner_released');
+    expect(e.s.notifications.some(n => n.ref === 'K-026' && n.to.includes('rahul') && /Dependency assessment/.test(n.subject))).toBe(true);
+    as('rahul');
+    expect(() => e.planRevocation('K-026', { checkedUsage: false, acknowledged: false })).toThrow(/Dependency assessment required/);
+    e.planRevocation('K-026', { checkedUsage: true, acknowledged: true });
+    expect(e.key('K-026')!.state).toBe('revocation_pending');
+    expect(e.key('K-026')!.dormant?.outcome).toBe('revocation');
+  });
+  it('no response in 14 days: escalates to the tool admin for an explicit decision, not disabled', () => {
+    as('aditi');
+    expect(() => e.keepDormant('K-008', 'Still needed for finance')).toThrow(/14 days/);
+    e.advance(6 * 1440); expect(e.key('K-008')!.state).toBe('dormant_owner_check');
+    e.advance(1440 + 60);
+    const k = e.key('K-008')!;
+    expect(k.state).toBe('dormant_review');
+    expect(k.dormant?.ownerAnswer).toBe('no_response');
+    expect(types('K-008')).toContain('dormant_owner_no_response');
+    // Kabir owns the key and is its only admin: he can't keep it himself; security decides.
+    as('kabir'); expect(() => e.keepDormant('K-008', 'Still needed for finance')).toThrow(/independent/);
+    as('aditi'); e.keepDormant('K-008', 'Finance confirmed the quarterly job still needs it');
     expect(e.key('K-008')!.state).toBe('active');
+    expect(e.key('K-008')!.dormant?.outcome).toBe('kept_by_admin');
+  });
+  it('missing owner: routes straight to the tool admin and the responsible manager, who can see it', () => {
+    const k = e.key('K-009')!;
+    expect(k.state).toBe('dormant_review');
+    expect(k.dormant).toMatchObject({ ownerAnswer: 'no_valid_owner', routedTo: ['neha', 'sam'] });
+    expect(types('K-009')).toContain('dormant_routed_no_owner');
+    expect(e.visibleKeys('sam').some(x => x.id === 'K-009')).toBe(true);
+    as('sam'); e.proposeTransfer('K-009', 'priya');
+    expect(e.key('K-009')!.pendingTransfer?.to).toBe('priya');
+  });
+  it('owner leaves before answering: backup is asked, or the case goes to admin and manager', () => {
+    as('ravi'); e.personLeaves('kabir');
+    const k = e.key('K-008')!;
+    expect(k.state).toBe('dormant_review');
+    expect(k.dormant?.ownerAnswer).toBe('no_valid_owner');
+    expect(k.dormant?.routedTo).toEqual(expect.arrayContaining(['kabir', 'sam']));
+  });
+});
+
+describe('granted end dates', () => {
+  const highNoEnd = () => { as('nikhil'); return e.submitRequest(draft({ requesterId: 'nikhil', ownerId: 'nikhil', backupId: 'anjali', bundleId: 'gh-org-admin', endDate: null, purpose: 'Training job pushes weights to ml-weights' })); };
+  it('a High request with no end date can be submitted, but is never issued without a finite end date of at most 30 days', () => {
+    const r = highNoEnd();
+    expect(r.level).toBe('high'); expect(r.risk.reasons.map(x => x.code)).toContain('noend');
+    as('neha');
+    expect(() => e.decide(r.id, 'approve')).toThrow(/granted end date is required/);
+    expect(() => e.decide(r.id, 'approve', { endDate: '2027-02-20' })).toThrow(/at most 30 days/);
+    e.decide(r.id, 'approve', { endDate: '2027-02-03' });
+    as('anjali'); e.decide(r.id, 'approve');
+    as('aditi'); e.decide(r.id, 'approve', { comment: 'Org admin justified for the migration window' });
+    const done = e.req(r.id)!;
+    expect(done.state).toBe('issued');
+    expect(e.key(done.keyId)!.endDate).toBe('2027-02-03');
+    expect(done.original).toEqual({ bundleId: 'gh-org-admin', endDate: null });
+    expect(done.originalRisk?.level).toBe('high');
+    expect(done.originalRisk?.reasons.map(x => x.code)).toContain('noend');
+    expect(done.level).toBe('high');
+  });
+  it('a request High only because it had no end date becomes Standard once the end date is set; security drops', () => {
+    as('nikhil');
+    const r = e.submitRequest(draft({ requesterId: 'nikhil', ownerId: 'nikhil', backupId: 'anjali', bundleId: 'gh-ml-pipeline', endDate: null, purpose: 'Training job pushes weights to ml-weights' }));
+    expect(r.level).toBe('high');
+    as('neha'); e.decide(r.id, 'approve', { endDate: '2027-02-01' });
+    const after = e.req(r.id)!;
+    expect(after.level).toBe('standard');
+    expect(after.originalRisk?.level).toBe('high');
+    expect(after.steps.find(s => s.role === 'security')?.status).toBe('not_required');
+  });
+  it('the manager cannot be the one to issue a grant with no end date', () => {
+    const r = highNoEnd();
+    as('anjali'); e.decide(r.id, 'approve'); // manager approves first: fine, the tool admin still has to set a date
+    expect(e.req(r.id)!.state).toBe('in_review');
+  });
+});
+
+describe('approve with less access: risk first, then the end-date limit', () => {
+  it('reducing to a Standard bundle allows up to 90 days when the request had an end date', () => {
+    as('nikhil');
+    const r = e.submitRequest(draft({ requesterId: 'nikhil', ownerId: 'nikhil', backupId: 'anjali', bundleId: 'gh-org-admin', endDate: '2027-02-01', purpose: 'Training job pushes weights to ml-weights' }));
+    as('neha');
+    expect(() => e.decide(r.id, 'approve_less', { newBundleId: 'gh-ml-pipeline', comment: 'Only ML repos', endDate: '2027-04-10' })).toThrow(/90 days/);
+    e.decide(r.id, 'approve_less', { newBundleId: 'gh-ml-pipeline', comment: 'Only ML repos', endDate: '2027-04-01' });
+    expect(e.req(r.id)!.grant).toEqual({ bundleId: 'gh-ml-pipeline', endDate: '2027-04-01' });
+    expect(e.req(r.id)!.level).toBe('standard');
+  });
+  it('reducing while the grant remains High keeps the 30-day limit and the security step', () => {
+    as('rohan');
+    const r = e.submitRequest(draft({ requesterId: 'rohan', ownerId: 'rohan', backupId: 'elena', bundleId: 'sf-admin', endDate: '2027-02-01', purpose: 'Quarterly pipeline export for the sales review' }));
+    expect(r.level).toBe('high');
+    as('omar');
+    expect(() => e.decide(r.id, 'approve_less', { newBundleId: 'sf-read-all', comment: 'Read is enough', endDate: '2027-03-01' })).toThrow(/30 days/);
+    e.decide(r.id, 'approve_less', { newBundleId: 'sf-read-all', comment: 'Read is enough' });
+    const after = e.req(r.id)!;
+    expect(after.grant).toEqual({ bundleId: 'sf-read-all', endDate: '2027-02-01' });
+    expect(after.level).toBe('high');
+    expect(after.steps.find(s => s.role === 'security')?.status).toBe('pending');
+  });
+  it('a request with no end date narrowed to Standard is still capped at 30 days', () => {
+    const r = (() => { as('nikhil'); return e.submitRequest(draft({ requesterId: 'nikhil', ownerId: 'nikhil', backupId: 'anjali', bundleId: 'gh-org-admin', endDate: null, purpose: 'Training job pushes weights to ml-weights' })); })();
+    as('neha'); e.decide(r.id, 'approve_less', { newBundleId: 'gh-ml-pipeline', comment: 'Only ML repos' });
+    expect(e.req(r.id)!.grant?.endDate).toBe('2027-02-03');
+  });
+});
+
+describe('working-hour escalation (Mon–Fri 09:00–17:00 IST)', () => {
+  it('does not count nights or weekends; Friday afternoon escalates Monday morning', () => {
+    // Demo clock: Mon 4 Jan 2027 10:00 IST. Move to Fri 8 Jan 15:00 IST, then submit.
+    e.advance(4 * 1440 + 5 * 60);
+    expect(new Date(e.s.now).toISOString()).toBe('2027-01-08T09:30:00.000Z');
+    as('karan');
+    const r = e.submitRequest(draft({ requesterId: 'karan', ownerId: 'karan', backupId: 'ananya', bundleId: 'slack-post', endDate: '2027-03-01', purpose: 'Post nightly QA run results to qa-alerts' }));
+    const admin = r.steps.find(s => s.role === 'tool_admin')!.assignee;
+    e.advance(240); // Fri 19:00: only 2 working hours
+    expect(e.req(r.id)!.steps.find(s => s.role === 'tool_admin')!.escalatedFrom).toBeUndefined();
+    e.advance(2 * 1440); // Sun 19:00: still 2
+    expect(e.req(r.id)!.steps.find(s => s.role === 'tool_admin')!.escalatedFrom).toBeUndefined();
+    e.advance(14 * 60 + 59); // Mon 09:59: 2h59m
+    expect(e.req(r.id)!.steps.find(s => s.role === 'tool_admin')!.escalatedFrom).toBeUndefined();
+    e.advance(60); // Mon 10:59: 3h59m
+    expect(e.req(r.id)!.steps.find(s => s.role === 'tool_admin')!.escalatedFrom).toBeUndefined();
+    e.advance(1); // Mon 11:00: 4 working hours
+    expect(e.req(r.id)!.steps.find(s => s.role === 'tool_admin')!.escalatedFrom).toBe(admin);
+  });
+  it('the emergency break-glass timer still counts elapsed minutes', () => {
+    e.advance(4 * 1440 + 8 * 60); // Fri 18:00, outside working hours
+    as('sana');
+    const r = e.submitEmergency({ incidentId: 'INC-4471', justification: 'PagerDuty sync broken; nobody paged', bundleId: 'pd-schedules', clientId: 'e-late', backupId: 'neha' });
+    e.advance(15);
+    expect(e.req(r.id)!.state).toBe('break_glass_available');
+  });
+});
+
+describe('renewal grace', () => {
+  it('after 5 days of grace, a critical key becomes renewal overdue (still on) and the decision is escalated', () => {
+    as('rahul'); const r = e.requestRenewal('K-031');
+    e.advance(2 * 1440);
+    expect(e.key('K-031')!.state).toBe('renewal_pending');
+    expect(types('K-031')).toContain('grace');
+    e.advance(5 * 1440);
+    const k = e.key('K-031')!;
+    expect(k.state).toBe('renewal_overdue');
+    expect(types('K-031')).toContain('renewal_grace_expired');
+    expect(e.req(r.id)!.steps.every(s => s.status !== 'pending' || s.escalatedToSecurityList)).toBe(true);
+    const assignee = e.req(r.id)!.steps.find(s => s.status === 'pending')!.assignee!;
+    expect(assignee).not.toBe('rahul');
+    as(assignee); e.decide(r.id, 'approve');
+    expect(e.key('K-031')!.state).toBe('active');
   });
 });

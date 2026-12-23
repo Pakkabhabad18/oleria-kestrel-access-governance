@@ -24,4 +24,4 @@
 
 ## Last recorded run
 
-Run on 23 Dec 2026 in the build container (Chrome stable via `CHROME_PATH`): unit 29/29 passed, browser 29/29 passed, `npm run build` (includes `tsc -b`) clean.
+Run on 23 Dec 2026 in the build container (Chrome stable via `CHROME_PATH`): unit 29/29 passed, browser 29/29 passed, `npm run build` (includes `tsc -b`) clean. The same 29 browser tests also passed against the live Vercel deployment the same day.

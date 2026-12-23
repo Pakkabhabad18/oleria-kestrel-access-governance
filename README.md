@@ -2,7 +2,7 @@
 
 A working prototype of how people at Kestrel (a fictional 500-person company) **request, approve, own and turn off API keys**. Built for the Oleria Product Intern assignment by **Prakash Bhabad**.
 
-**Live demo:** _added after the first Vercel deployment_ · no sign-in · works on desktop and tablet.
+**Live demo:** https://oleria-kestrel-access-governance.vercel.app · no sign-in · works on desktop and tablet.
 
 > **Demo mode.** All data is mock data and every integration is simulated in the browser. No real API key, secret or external system is created, stored, rotated or changed. Secret values are never displayed: a key is identified only by its last 4 characters.
 

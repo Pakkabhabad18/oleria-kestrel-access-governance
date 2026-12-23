@@ -8,6 +8,29 @@ A working prototype of how people at Kestrel (a fictional 500-person company) **
 
 ![Overview](docs/screenshots/01-overview.png)
 
+## The problem
+
+Kestrel's security team found 600 API keys. In a 35-key sample, 40% have no owner, none has an end date, and 3 of the 10 keys that something critical depends on are unowned. A leaked key took 3 days to trace. Meanwhile the sanctioned path took 5 days, and a personal key takes 2 minutes. **The problem is not unapproved keys. It is keys with no person, no purpose and no end, plus a sanctioned path slower than going around it.**
+
+## Product thesis
+
+Not another approval portal: an **ownership-first** process where getting a key the sanctioned way is the fastest way, and every key leaves with an owner, a backup, a purpose and an end date. Approval effort follows risk; security sees only High requests. Nothing is switched off blindly: dormant and expired keys go to a person, and only a verified revocation counts as off.
+
+## Two-minute tour
+
+Open the [live demo](https://oleria-kestrel-access-governance.vercel.app). Each step is one click from the **Load scenario** menu in the top banner or a direct link; a guide at the top of the page ticks itself off.
+
+| # | What to see | Where |
+| --- | --- | --- |
+| 1 | **Paved road:** Fatima gets a read-only Salesforce key instantly, but only after naming a backup | Load scenario → Fatima |
+| 2 | **High risk, then narrowed:** Nikhil asks for GitHub org admin with no end date; the risk preview explains why it is High and recommends least privilege | Load scenario → Nikhil |
+| 3 | **Duplicate, not a new key:** Lisa's request finds K-013, which already does the job, and she takes it over | Load scenario → Lisa |
+| 4 | **Emergency:** Sana gets 24-hour access during an incident; break-glass after 15 minutes | Load scenario → Sana |
+| 5 | **Dormant key, owner first:** K-026's owner is asked "Still needed?" | [/keys/K-026](https://oleria-kestrel-access-governance.vercel.app/keys/K-026), switch persona to Neha |
+| 6 | **Accountability:** every decision, failure and retry is in the audit trail | [/audit](https://oleria-kestrel-access-governance.vercel.app/audit) |
+
+**Reset demo data** in the banner restores the seed at any time. The **Simulation** button advances the clock and injects failures (network, notifications, approval service, tool outages, failed revocation).
+
 ## What it shows
 
 The product idea is a **paved road plus a monthly sweep**: make the sanctioned path the fastest way to get a key, attach a named owner, backup and end date to every key, and reconcile each tool's key list monthly so bypass keys and legacy keys reach a person instead of being switched off blindly.
@@ -86,12 +109,22 @@ Import the repository at vercel.com/new. `vercel.json` sets framework Vite, buil
 
 ## Limitations
 
-- Prototype only: all state is in the browser (per visitor, per device). Reset demo data restores the seed.
+- Prototype only: all state is in the browser (per visitor, per device). Open tabs stay in sync; a tab working on an out-of-date copy has its action refused rather than overwriting another tab. Reset demo data restores the seed.
 - Personas stand in for sign-in; visibility rules (who sees which keys and justifications) are enforced in the client only.
 - Integrations (issuing, revocation, Slack, email, HR leaver signal, incident tool, tool inventories) are simulated.
 - Working hours have no public-holiday calendar. The simulated clock starts Mon 4 Jan 2027, one week after an assumed launch on 28 Dec 2026.
 - The registry starts from the 35-key mock sample (Table A), not the 600 keys the assignment describes. Targets marked "Illustrative" are proposals, not data.
 - Tested in Chrome (desktop 1440 px, tablet 820 px, small laptop 1024 px).
+
+## Testing evidence
+
+Last local run on the release commit: typecheck clean, **48 unit tests** and **39 browser tests** passed. The browser suite also runs against the live URL (`npm run test:e2e:live`). [docs/TESTING.md](docs/TESTING.md) separates what is unit-tested, browser-tested, manually checked and not tested. [docs/SECURITY_REVIEW.md](docs/SECURITY_REVIEW.md) covers the adversarial review: every control here runs in the browser and is **not** production security.
+
+## Roadmap (beyond the prototype)
+
+1. **Next 90 days:** real SSO and a server-side API enforcing the same policy module; Slack app for decisions; issuance and revocation for the 5 busiest tools; the first monthly reconciliation and legacy wave 1 (critical keys with no owner).
+2. **Then:** legacy waves 2–3, event-triggered discovery to close the gap between sweeps, holiday calendars, approver availability.
+3. **Deliberately not built:** risk scoring models, access certification campaigns, automatic disabling of anything.
 
 ## AI disclosure
 

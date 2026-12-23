@@ -31,6 +31,7 @@ function DecisionPanel({ r }: { r: AccessRequest }) {
   const e = useEngine(); const { run } = useRunner(); const me = e.s.actorId;
   const [comment, setComment] = React.useState(''); const [narrowTo, setNarrowTo] = React.useState('');
   const [grantEnd, setGrantEnd] = React.useState('');
+  const [view, setView] = React.useState<'web' | 'slack'>('web');
   const step = e.stepFor(r, me);
   if (r.type === 'takeover') {
     if (r.state !== 'takeover_pending' || r.steps[0]?.assignee !== me) return null;
@@ -60,31 +61,84 @@ function DecisionPanel({ r }: { r: AccessRequest }) {
   const narrowRisk = narrowB ? P.classify({ bundle: narrowB, endDate: grantEnd || r.grant?.endDate || P.addDays(e.nowIso(), capDays) }) : null;
   const needsEnd = canNarrow && r.type === 'new' && !r.grant?.endDate;
   const endOpt = grantEnd ? { endDate: grantEnd } : {};
+  // One set of actions for both views: the web panel and the simulated Slack card call exactly the same engine method.
+  const act = {
+    approve: () => run(() => e.decide(r.id, 'approve', { comment, ...(canNarrow ? endOpt : {}) }), { title: 'Approval recorded' }),
+    narrow: () => run(() => e.decide(r.id, 'approve_less', { comment, newBundleId: narrowTo, ...endOpt }), { title: 'Approved with less access', body: 'Original request kept on record.' }),
+    ask: () => run(() => e.decide(r.id, 'ask', { comment }), { title: 'Question sent', body: 'The decision clock is paused until the requester answers.' }),
+    reject: () => run(() => e.decide(r.id, 'decline', { comment }), { title: 'Request rejected' }),
+  };
+  const narrowField = canNarrow && (
+    <Field label="Approve with less access (optional)" htmlFor="narrow" hint="Tool admins and security can reduce access. The original request is kept; central policy re-classifies the grant.">
+      <Select id="narrow" value={narrowTo} onChange={ev => setNarrowTo(ev.target.value)} data-testid="narrow-to"><option value="">Keep the requested access</option>{options.map(b => <option key={b.id} value={b.id}>{b.name}</option>)}</Select>
+      {narrowRisk && <div className="mt-1.5 flex items-center gap-2 text-[12.5px]">Grant would be <RiskBadge level={narrowRisk.level} /> {narrowRisk.reasons.map(x => x.text).join('; ')}</div>}
+    </Field>
+  );
+  const endField = canNarrow && r.type === 'new' && (
+    <Field label={needsEnd ? 'Granted end date (required)' : 'Granted end date (optional change)'} htmlFor="grant-end"
+      hint={needsEnd ? `The request has no end date. It stays on record as High, but the key is never issued without one: at most ${capDays} days.` : `At most ${capDays} days for this access level. Leave empty to keep ${fmtDate(r.grant?.endDate)}.`}>
+      <Input id="grant-end" type="date" value={grantEnd} min={P.addDays(e.nowIso(), 1)} max={P.addDays(e.nowIso(), capDays)} onChange={ev => setGrantEnd(ev.target.value)} data-testid="grant-end" />
+    </Field>
+  );
+  const viewToggle = (
+    <div className="inline-flex rounded-md border border-line p-0.5 text-[12.5px]" role="tablist" aria-label="Where to decide">
+      {(['web', 'slack'] as const).map(v => <button key={v} role="tab" aria-selected={view === v} data-testid={`view-${v}`} onClick={() => setView(v)} className={`rounded px-2.5 py-1 font-medium ${view === v ? 'bg-accent-soft text-accent' : 'text-ink-2'}`}>{v === 'web' ? 'Web' : 'Slack (simulated)'}</button>)}
+    </div>
+  );
+  if (view === 'slack') {
+    const reqB = r.original ? D.BUNDLES.find(b => b.id === r.original!.bundleId) : current;
+    const shownB = narrowB ?? current;
+    const finalRisk = narrowRisk ?? r.risk;
+    const end = grantEnd || r.grant?.endDate;
+    return (
+      <Card className="border-accent ring-1 ring-accent/30" data-testid="decision-panel">
+        <CardHeader title={`Your decision as ${ROLE_LABEL[step.role].toLowerCase()}`} description="The same decision, as it would arrive in Slack." action={viewToggle} />
+        <CardBody className="space-y-3">
+          {e.s.sim.approvalServiceDown && <Callout tone="danger">Approval service unavailable (simulated). Your decision will not be saved.</Callout>}
+          <div className="rounded-lg border border-line bg-white p-3.5 font-[system-ui] text-[13.5px] shadow-sm" data-testid="slack-card">
+            <div className="mb-2 flex items-center gap-2"><span className="grid size-8 place-items-center rounded bg-teal-700 text-[12px] font-bold text-white">K</span><div><b>Kestrel Access</b> <span className="rounded bg-zinc-100 px-1 text-[10.5px] text-zinc-500">APP</span><div className="text-[11.5px] text-zinc-500">#access-approvals · to {e.name(me)}</div></div></div>
+            <p className="mb-2"><b>{e.name(r.requesterId)}</b> requests a <b>{r.tool}</b> key: “{r.purpose}”</p>
+            <table className="mb-2 w-full text-[12.5px]"><tbody>
+              <tr><td className="w-40 py-0.5 text-zinc-500">Requested</td><td>{reqB?.name ?? '—'} <span className="text-zinc-500">({reqB?.scopes})</span> · <RiskBadge level={(r.originalRisk ?? r.risk).level} /></td></tr>
+              <tr><td className="py-0.5 text-zinc-500">{narrowB ? 'You propose' : 'Grant'}</td><td>{shownB?.name ?? '—'} · <RiskBadge level={finalRisk.level} /> <span className="text-zinc-500">{finalRisk.reasons.map(x => x.text).join('; ')}</span></td></tr>
+              <tr><td className="py-0.5 text-zinc-500">Owner · backup</td><td>{e.name(r.ownerId)} · {e.name(r.backupId)}</td></tr>
+              <tr><td className="py-0.5 text-zinc-500">Ends</td><td>{end ? fmtDate(end) : <span className="text-amber-700">No end date requested: you must set one (max {capDays} days)</span>}</td></tr>
+              <tr><td className="py-0.5 text-zinc-500">Your question</td><td>{step.question}</td></tr>
+            </tbody></table>
+            <div className="space-y-2">
+              {narrowField}
+              {endField}
+              <Field label="Reason (required to narrow, ask or reject)" htmlFor="rat-slack"><Textarea id="rat-slack" value={comment} onChange={ev => setComment(ev.target.value)} data-testid="rationale" rows={2} /></Field>
+            </div>
+            <div className="mt-2.5 flex flex-wrap gap-1.5">
+              {narrowTo
+                ? <button className="rounded border border-teal-700 bg-teal-700 px-3 py-1 font-semibold text-white" data-testid="decide-narrow" onClick={act.narrow}>Approve with less access</button>
+                : <button className="rounded border border-teal-700 bg-teal-700 px-3 py-1 font-semibold text-white" data-testid="decide-approve" onClick={act.approve}>Approve</button>}
+              <button className="rounded border border-zinc-300 px-3 py-1 font-semibold" data-testid="decide-ask" onClick={act.ask}>Ask a question</button>
+              <button className="rounded border border-rose-300 px-3 py-1 font-semibold text-rose-700" data-testid="decide-reject" onClick={act.reject}>Reject</button>
+              <Link className="ml-auto self-center text-[12px] text-sky-700 hover:underline" to={`/requests/${r.id}`} onClick={() => setView('web')}>Open full request</Link>
+            </div>
+          </div>
+          <Callout tone="info" title="Simulated Slack">This card is drawn inside the web app and calls the same decision engine as the web panel; no Slack workspace is involved. A real integration needs a Slack app with interactive messages, verified request signatures, Slack users mapped to company identities (SSO), and the buttons calling the same server-side decision API with an idempotency key.</Callout>
+        </CardBody>
+      </Card>
+    );
+  }
   return (
     <Card className="border-accent ring-1 ring-accent/30" data-testid="decision-panel">
-      <CardHeader title={`Your decision as ${ROLE_LABEL[step.role].toLowerCase()}`} description={step.question} />
+      <CardHeader title={`Your decision as ${ROLE_LABEL[step.role].toLowerCase()}`} description={step.question} action={viewToggle} />
       <CardBody className="space-y-3">
         {e.s.sim.approvalServiceDown && <Callout tone="danger">Approval service unavailable (simulated). Your decision will not be saved.</Callout>}
         <Field label="Rationale" htmlFor="rat" hint="Required to reject, ask a question or narrow access. Recorded in the audit trail."><Textarea id="rat" value={comment} onChange={ev => setComment(ev.target.value)} data-testid="rationale" /></Field>
-        {canNarrow && (
-          <Field label="Approve with less access (optional)" htmlFor="narrow" hint="Tool admins and security can reduce access. The original request is kept; central policy re-classifies the grant.">
-            <Select id="narrow" value={narrowTo} onChange={ev => setNarrowTo(ev.target.value)} data-testid="narrow-to"><option value="">Keep the requested access</option>{options.map(b => <option key={b.id} value={b.id}>{b.name}</option>)}</Select>
-            {narrowRisk && <div className="mt-1.5 flex items-center gap-2 text-[12.5px]">Grant would be <RiskBadge level={narrowRisk.level} /> {narrowRisk.reasons.map(x => x.text).join('; ')}</div>}
-          </Field>
-        )}
-        {canNarrow && r.type === 'new' && (
-          <Field label={needsEnd ? 'Granted end date (required)' : 'Granted end date (optional change)'} htmlFor="grant-end"
-            hint={needsEnd ? `The request has no end date. It stays on record as High, but the key is never issued without one: at most ${capDays} days.` : `At most ${capDays} days for this access level. Leave empty to keep ${fmtDate(r.grant?.endDate)}.`}>
-            <Input id="grant-end" type="date" value={grantEnd} min={P.addDays(e.nowIso(), 1)} max={P.addDays(e.nowIso(), capDays)} onChange={ev => setGrantEnd(ev.target.value)} data-testid="grant-end" />
-          </Field>
-        )}
+        {narrowField}
+        {endField}
         {!canNarrow && step.role === 'manager' && <p className="text-[12.5px] text-muted">Managers confirm the work is real. Changing the access level is the tool admin's call.</p>}
         <div className="flex flex-wrap gap-2">
           {narrowTo
-            ? <Button variant="primary" data-testid="decide-narrow" onClick={() => run(() => e.decide(r.id, 'approve_less', { comment, newBundleId: narrowTo, ...endOpt }), { title: 'Approved with less access', body: 'Original request kept on record.' })}><Minimize2 />Approve with less access</Button>
-            : <Button variant="primary" data-testid="decide-approve" onClick={() => run(() => e.decide(r.id, 'approve', { comment, ...(canNarrow ? endOpt : {}) }), { title: 'Approval recorded' })}><Check />Approve</Button>}
-          <Button data-testid="decide-ask" onClick={() => run(() => e.decide(r.id, 'ask', { comment }), { title: 'Question sent', body: 'The decision clock is paused until the requester answers.' })}><HelpCircle />Ask a question</Button>
-          <Button variant="dangerOutline" data-testid="decide-reject" onClick={() => run(() => e.decide(r.id, 'decline', { comment }), { title: 'Request rejected' })}><X />Reject</Button>
+            ? <Button variant="primary" data-testid="decide-narrow" onClick={act.narrow}><Minimize2 />Approve with less access</Button>
+            : <Button variant="primary" data-testid="decide-approve" onClick={act.approve}><Check />Approve</Button>}
+          <Button data-testid="decide-ask" onClick={act.ask}><HelpCircle />Ask a question</Button>
+          <Button variant="dangerOutline" data-testid="decide-reject" onClick={act.reject}><X />Reject</Button>
         </div>
       </CardBody>
     </Card>

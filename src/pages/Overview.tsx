@@ -9,6 +9,8 @@ import { pendingFor } from '@/components/app/selectors';
 import { Button } from '@/components/ui/button';
 import { Badge, Card, CardBody, CardHeader, PageHeader, Table } from '@/components/ui/primitives';
 import { useEngine } from '@/state/store';
+import { useLoadScenario } from '@/components/app/Shell';
+import * as React from 'react';
 import { Callout } from '@/components/ui/primitives';
 
 function Kpi({ label, value, sub, icon: Icon, to, tone = 'text-ink', testid }: { label: string; value: number | string; sub: string; icon: React.ElementType; to: string; tone?: string; testid: string }) {
@@ -18,6 +20,38 @@ function Kpi({ label, value, sub, icon: Icon, to, tone = 'text-ink', testid }: {
       <div className={`mt-2 text-[26px] font-semibold tabular-nums leading-none ${tone}`}>{value}</div>
       <div className="mt-1.5 text-[12px] text-muted">{sub}</div>
     </Link>
+  );
+}
+
+/** Two-minute reviewer path: each step is one click into a real flow. Skippable and remembered per browser. */
+function StartHere() {
+  const e = useEngine(); const nav = useNavigate(); const load = useLoadScenario();
+  const [hidden, setHidden] = React.useState(() => { try { return localStorage.getItem('kag-tour-hidden') === '1'; } catch { return false; } });
+  const hide = (v: boolean) => { setHidden(v); try { localStorage.setItem('kag-tour-hidden', v ? '1' : '0'); } catch { /* ignore */ } };
+  const go = (persona: string, to: string) => { e.setActor(persona); nav(to); };
+  if (hidden) return <div className="mb-4 text-right"><button className="text-[12.5px] font-medium text-accent hover:underline" onClick={() => hide(false)} data-testid="tour-show">Show the 2-minute tour</button></div>;
+  const steps: [string, string, () => void][] = [
+    ['Paved road', 'Fatima gets a low-risk key instantly, but only with an owner, a backup and an end date.', () => load('fatima')],
+    ['High risk, narrowed', 'Nikhil asks for org-wide GitHub admin with no end date. See why it is High, then take least privilege.', () => load('nikhil')],
+    ['Decide in Slack', 'Marcus approves a request from the simulated Slack card (switch "Web | Slack").', () => go('marcus', '/requests/REQ-2401')],
+    ['Ownership kept', 'Lisa finds K-013 already does her job and takes it over: no duplicate key.', () => load('lisa')],
+    ['Dormant, owner first', 'Neha is asked whether K-026 is still needed; no answer in 14 days goes to the tool admin.', () => go('neha', '/keys/K-026')],
+    ['Turned off, verified', 'Kabir releases K-008; revocation needs a dependency check and only counts once verified.', () => go('kabir', '/keys/K-008')],
+    ['Accountability', 'Every decision, failure and retry is in the append-only audit trail.', () => go('ravi', '/audit')],
+  ];
+  return (
+    <Card className="mb-4" data-testid="start-here">
+      <CardHeader title="Start here: the product in 2 minutes" description="Each step opens a real flow with demo data. Load scenario steps reset the demo first." action={<Button size="sm" variant="ghost" onClick={() => hide(true)} data-testid="tour-hide">Skip</Button>} />
+      <CardBody>
+        <ol className="grid gap-2 md:grid-cols-2 xl:grid-cols-4">
+          {steps.map(([t, d, f], i) => (
+            <li key={t}><button className="h-full w-full rounded-md border border-line p-2.5 text-left hover:border-accent hover:bg-accent-soft/40" onClick={f} data-testid={`tour-${i + 1}`}>
+              <div className="text-[13px] font-semibold"><span className="mr-1.5 text-accent">{i + 1}</span>{t}</div><div className="mt-0.5 text-[12.5px] text-muted">{d}</div>
+            </button></li>
+          ))}
+        </ol>
+      </CardBody>
+    </Card>
   );
 }
 
@@ -42,6 +76,7 @@ export default function Overview() {
       <PageHeader title="Overview" description="Live state of the key registry in this demo. It starts from the 35-key sample in the workbook (Table A); figures marked as targets are proposals, not data."
         actions={<><Button variant="primary" onClick={() => nav('/requests/new')}>Request access</Button><Button onClick={() => nav('/scenarios')}>Demo scenarios</Button></>} />
       {!fullView && <Callout tone="neutral" className="mb-4" title={`Showing the ${live.length} keys ${e.name(s.actorId)} can see`} action={<Button size="sm" onClick={() => e.setActor('ravi')}>View as IT (whole registry)</Button>}>Each person sees keys they own, back up, administer or manage. Security and IT see the whole registry.</Callout>}
+      <StartHere />
       <div className="grid grid-cols-2 gap-3 md:grid-cols-4 xl:grid-cols-7">
         <Kpi testid="kpi-total" label="Keys in registry" value={live.length} sub={`${TABLE_A.length} from the workbook sample`} icon={KeyRound} to="/keys" />
         <Kpi testid="kpi-high" label="High risk by access" value={highAccess} sub="Admin, sensitive data or org-wide" icon={ShieldAlert} to="/keys?risk=high-access" tone="text-rose-700" />

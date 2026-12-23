@@ -33,10 +33,16 @@ export function PersonaSwitcher() {
   );
 }
 
-function DemoBanner() {
+/** Resets the demo and starts a guided scenario. Shared by the banner menu and the Overview's "Start here" tour. */
+export function useLoadScenario() {
   const nav = useNavigate(); const { setScenario } = useUi();
+  return (id: string) => { const sc = SCENARIOS.find(x => x.id === id)!; resetDemo(sc.actor); setScenario(id); nav(sc.start); toast('success', `${sc.person}: ${sc.title}`, 'Demo data reset to the seeded state. Follow the guide at the top of the page.'); };
+}
+
+function DemoBanner() {
+  const loadScenario = useLoadScenario(); const nav = useNavigate(); const { setScenario } = useUi();
   const [open, setOpen] = React.useState(false);
-  const load = (id: string) => { const sc = SCENARIOS.find(x => x.id === id)!; resetDemo(sc.actor); setScenario(id); setOpen(false); nav(sc.start); toast('success', `${sc.person}: ${sc.title}`, 'Demo data reset to the seeded state. Follow the guide at the top of the page.'); };
+  const load = (id: string) => { setOpen(false); loadScenario(id); };
   return (
     <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 bg-brand px-4 py-1.5 text-[12.5px] text-slate-100" role="region" aria-label="Demo mode">
       <span className="inline-flex items-center gap-1.5 font-semibold text-white"><FlaskConical className="size-3.5 text-teal-300" />Demo mode</span>

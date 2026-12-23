@@ -1,0 +1,27 @@
+@import "tailwindcss";
+@import "@fontsource-variable/inter";
+
+@theme {
+  --font-sans: "Inter Variable", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  --color-canvas: #f5f6f8;
+  --color-panel: #ffffff;
+  --color-ink: #0f1b2a;
+  --color-ink-2: #334155;
+  --color-muted: #64748b;
+  --color-line: #e3e7ed;
+  --color-line-2: #cfd6df;
+  --color-brand: #0f2a3d;
+  --color-brand-2: #18425f;
+  --color-accent: #0f766e;
+  --color-accent-soft: #e6f4f2;
+  --color-focus: #2563eb;
+}
+
+@layer base {
+  html { font-feature-settings: "cv11", "ss01"; -webkit-text-size-adjust: 100%; }
+  body { @apply bg-canvas text-ink text-[14px] leading-[1.5]; }
+  :focus-visible { outline: 2px solid var(--color-focus); outline-offset: 2px; }
+  h1, h2, h3 { @apply text-ink tracking-[-0.01em]; }
+  code, .mono { font-family: var(--font-mono); }
+}

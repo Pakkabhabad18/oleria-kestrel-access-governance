@@ -7,4 +7,4 @@ export const policyRisk = (k: ApiKey) => P.classifyKey(k);
 export const highByAccess = (k: ApiKey) => k.admin || k.sensitive || k.orgWide;
 export const accessLevel = (k: ApiKey): Level => highByAccess(k) ? 'high' : P.classify({ bundle: k, endDate: '2099-01-01' }).level;
 export const expiryOf = (k: ApiKey) => k.emergency ? k.expiresAt : k.endDate;
-export const needsAttention = (k: ApiKey) => k.ownershipUnresolved || !k.backupId || ['renewal_overdue', 'expired', 'revocation_failed', 'containment', 'revocation_sent', 'revocation_pending', 'dormant_review'].includes(k.state) || k.compromised;
+export const needsAttention = (k: ApiKey) => k.ownershipUnresolved || !k.backupId || ['renewal_overdue', 'expired', 'revocation_failed', 'containment', 'revocation_sent', 'revocation_pending', 'dormant_owner_check', 'dormant_review'].includes(k.state) || k.compromised;

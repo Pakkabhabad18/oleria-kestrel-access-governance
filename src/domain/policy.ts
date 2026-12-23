@@ -64,7 +64,8 @@ export function workingHoursBetween(startMs: number, endMs: number): number {
 }
 
 /** Longest end date an approver may grant. Risk is re-classified on the granted bundle first (High: 30 days,
- * Standard/Low: 90). A request submitted with no end date is always capped at the High maximum (30 days). */
+ * Standard/Low: 90). A request submitted with no end date and approved as requested is capped at the High
+ * maximum (30 days); when an approver reduces the access, the reduced grant is re-classified and capped by its level. */
 export function grantEndCapDays(bundle: AccessAttrs, requestHadEndDate: boolean): number {
   const byAccess = classify({ bundle, endDate: '2099-12-31' }).level;
   const cap = maxEndDays(byAccess);

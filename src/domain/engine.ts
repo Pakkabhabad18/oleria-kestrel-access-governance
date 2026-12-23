@@ -243,8 +243,9 @@ export function createEngine(initial?: State) {
       if (!P.canModifyScope(step.role)) throw new PolicyError('Only the tool admin or security can change the access granted. Managers confirm the work is real.');
       if (comment.length < 5) throw new PolicyError('Record why the access is being narrowed.');
       const nb = bundleById(opts.newBundleId); if (!nb || nb.tool !== r.tool) throw new PolicyError('Pick narrower access in the same tool.');
-      // Re-classify on the new bundle first, then enforce that level's end-date maximum.
-      const cap = P.grantEndCapDays(nb, requestHadEnd);
+      // Re-classify on the new bundle first, then enforce that level's end-date maximum (High 30, Standard/Low 90).
+      // The reduced grant always carries an end date, so the original "no end date" no longer applies to it.
+      const cap = P.grantEndCapDays(nb, true);
       const current = r.grant?.endDate ?? null;
       const endDate = opts.endDate ?? (current && current <= P.addDays(nowIso(), cap) ? current : P.addDays(nowIso(), cap));
       const err = P.validateGrantEndDate(endDate, cap, nowIso()); if (err) throw new PolicyError(err);

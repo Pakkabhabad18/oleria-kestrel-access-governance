@@ -22,7 +22,7 @@ e2e/               Playwright tests
 
 **Rules are separate from state, and state is separate from UI.** `policy.ts` only computes; it never mutates. Risk is derived from a grant's access attributes and end date. A bundle's catalog label is passed in but never read by a rule, which is how "bundle admins can't override central risk" is enforced in code, not just in copy.
 
-**Explicit state machines.** `REQUEST_TRANSITIONS` and `KEY_TRANSITIONS` list every allowed move. Any other move throws, so an impossible state (for example `expired → active`, or `revocation_sent → revoked_verified` without a verification step) can't happen silently.
+**Explicit state machines.** `REQUEST_TRANSITIONS` and `KEY_TRANSITIONS` list every allowed move. Any other move throws, so an impossible state (for example `revoked_verified → active`, `dormant_owner_check → revocation_pending` without the tool admin, or `revocation_sent → revoked_verified` without a verification step) can't happen silently.
 
 **Two error types.** `PolicyError` means the rules refused the action (for example self-approval). `NetworkError` means a simulated system failed; the engine guarantees nothing was half-saved. The UI's `useRunner` shows a success toast only when the action returned normally, and never on either error.
 
@@ -32,7 +32,7 @@ e2e/               Playwright tests
 
 **Original vs granted.** A request stores `original` + `originalRisk` and `grant` + `risk` separately. Narrowing changes only the grant, re-classifies it, and adds or drops the security step accordingly.
 
-**Simulated time.** The engine owns a clock. Advancing it evaluates escalations, the 15-minute break-glass timeout, the 24-hour emergency expiry and end dates.
+**Simulated time.** The engine owns a clock. Advancing it evaluates escalations (counted in working hours, Mon–Fri 09:00–17:00 IST, by `workingHoursBetween` in `policy.ts`), the 15-minute break-glass timeout (elapsed minutes), the 24-hour emergency expiry, end dates and the 5-day renewal grace, and the 14-day dormant owner deadline.
 
 **Persistence.** The whole state is plain JSON, saved to `localStorage` under a versioned key. A refresh or deep link resumes where the visitor was; a version change or corrupt data falls back to the seed.
 

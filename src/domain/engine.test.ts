@@ -291,10 +291,12 @@ describe('approve with less access: risk first, then the end-date limit', () => 
     expect(after.level).toBe('high');
     expect(after.steps.find(s => s.role === 'security')?.status).toBe('pending');
   });
-  it('a request with no end date narrowed to Standard is still capped at 30 days', () => {
+  it('a request with no end date narrowed to Standard is re-classified first, so the Standard 90-day limit applies (R-2)', () => {
     const r = (() => { as('nikhil'); return e.submitRequest(draft({ requesterId: 'nikhil', ownerId: 'nikhil', backupId: 'anjali', bundleId: 'gh-org-admin', endDate: null, purpose: 'Training job pushes weights to ml-weights' })); })();
     as('neha'); e.decide(r.id, 'approve_less', { newBundleId: 'gh-ml-pipeline', comment: 'Only ML repos' });
-    expect(e.req(r.id)!.grant?.endDate).toBe('2027-02-03');
+    expect(e.req(r.id)!.grant?.endDate).toBe('2027-04-04');
+    expect(e.req(r.id)!.level).toBe('standard');
+    expect(e.req(r.id)!.originalRisk?.level).toBe('high');
   });
 });
 

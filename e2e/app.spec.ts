@@ -34,7 +34,7 @@ test('state persists across a refresh and Reset restores the seed', async ({ pag
 test('sidebar navigation reaches all nine screens', async ({ page }) => {
   await page.goto('/');
   for (const name of ['API key inventory', 'Request access', 'Requests', 'Approval inbox', 'Incident center', 'Governance and policy', 'Audit history', 'Overview']) {
-    await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name, exact: true }).click();
+    await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: new RegExp(`^${name}(\\s|$)`) }).click(); // the inbox link may carry a count
     await expect(page.getByRole('heading', { level: 1 })).toContainText(name === 'Request access' ? 'Request access' : name);
   }
 });

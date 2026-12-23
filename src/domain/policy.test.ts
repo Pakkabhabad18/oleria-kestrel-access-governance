@@ -76,6 +76,22 @@ describe('workbook facts used in the UI and brief', () => {
     const byRule = TABLE_A.filter(k => P.classify({ bundle: k, endDate: '2099-01-01' }).level === 'high').length;
     expect(byRule).toBe(15);
   });
+  it('reproduce every other number in the brief (see docs/submission/numerical-audit.md)', () => {
+    const t = TABLE_A; const c = (f: (k: typeof t[number]) => boolean) => t.filter(f).length;
+    expect(c(k => k.creatorStatus === 'Unknown')).toBe(7);
+    expect(c(k => !!k.dependsOn)).toBe(10);
+    expect(t.filter(k => !!k.dependsOn && !k.ownerName).map(k => k.id)).toEqual(['K-003', 'K-011', 'K-022']);
+    expect(Math.round(14 / 35 * 600 / 10) * 10).toBe(240);
+    expect([Math.round(40 * 13 / 35), Math.round(40 * 15 / 35)]).toEqual([15, 17]);
+    const unowned = t.filter(k => !k.ownerName);
+    const wave1 = unowned.filter(k => k.criticality === 'Critical').map(k => k.id);
+    const wave2 = unowned.filter(k => k.admin && !wave1.includes(k.id)).map(k => k.id);
+    const unused = (k: typeof t[number]) => !!k.lastUsed && (Date.parse('2026-12-21') - Date.parse(k.lastUsed)) / 864e5 > 182;
+    const wave3 = unowned.filter(k => unused(k) && !wave1.includes(k.id) && !wave2.includes(k.id)).map(k => k.id);
+    expect(wave1).toEqual(['K-003', 'K-011', 'K-022']);
+    expect(wave2).toHaveLength(5);
+    expect(wave3).toEqual(['K-009', 'K-020', 'K-028']);
+  });
 });
 
 describe('business calendar', () => {

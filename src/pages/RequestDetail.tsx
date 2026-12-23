@@ -56,8 +56,7 @@ function DecisionPanel({ r }: { r: AccessRequest }) {
   const options = D.BUNDLES.filter(b => b.tool === r.tool && b.id !== current?.id && !b.emergencyEligible);
   const narrowB = D.BUNDLES.find(b => b.id === narrowTo);
   const requestHadEnd = !!r.original?.endDate;
-  const capBundle = narrowB ?? current;
-  const capDays = capBundle ? P.grantEndCapDays(capBundle, requestHadEnd) : P.POLICY.endDays.high;
+  const capDays = narrowB ? P.grantEndCapDays(narrowB, true) : current ? P.grantEndCapDays(current, requestHadEnd) : P.POLICY.endDays.high;
   const narrowRisk = narrowB ? P.classify({ bundle: narrowB, endDate: grantEnd || r.grant?.endDate || P.addDays(e.nowIso(), capDays) }) : null;
   const needsEnd = canNarrow && r.type === 'new' && !r.grant?.endDate;
   const endOpt = grantEnd ? { endDate: grantEnd } : {};
